@@ -92,7 +92,8 @@ public class MainActivity extends Activity {
 
     private Store store;
     private List<Sub> subs = new ArrayList<>();
-    private int tab = 0;              // 0 assinaturas, 1 resumo
+    private int tab = 0;              // 0 assinaturas, 1 resumo, 2 ajustes
+    private int settingsPage = -1;    // -1 lista, 0..4 sub-telas
     private int statusFilter = -1;    // -1 todas
     private int sort = Sub.SORT_DUE;
     private String query = "";
@@ -116,6 +117,7 @@ public class MainActivity extends Activity {
         RenovaWidget.updateAll(this);
         showMain();
         maybeAskTour();
+        maybeCheckUpdate();
     }
 
 
@@ -125,6 +127,10 @@ public class MainActivity extends Activity {
             if (tourStep > 0) showTour(Tour.prev(tourStep), -1);
             else finishTour(false);
         } else if (formOpen) showMain();
+        else if (tab == 2 && settingsPage >= 0) {
+            settingsPage = -1;
+            showMain();
+        }
         else super.onBackPressed();
     }
 
@@ -431,12 +437,12 @@ public class MainActivity extends Activity {
         header.setPadding(dp(20), dp(20), dp(20), dp(8));
 
         LinearLayout tabs = row();
-        String[] tabNames = {"Assinaturas", "Resumo"};
+        String[] tabNames = {"Assinaturas", "Resumo", "Ajustes"};
         for (int i = 0; i < tabNames.length; i++) {
             final int idx = i;
             TextView t = chip(tabNames[i], tab == i);
             t.setTextSize(15);
-            t.setOnClickListener(v -> { tab = idx; showMain(); });
+            t.setOnClickListener(v -> { tab = idx; settingsPage = -1; showMain(); });
             tabs.addView(t);
         }
         header.addView(tabs);
@@ -451,16 +457,19 @@ public class MainActivity extends Activity {
         root.addView(scroll);
 
         if (tab == 0) buildListTab(content);
-        else buildSummaryTab(content);
+        else if (tab == 1) buildSummaryTab(content);
+        else buildSettingsTab(content);
 
         LinearLayout footer = column(20);
-        footer.setPadding(dp(20), dp(8), dp(20), dp(20));
-        Button add = button("+  Adicionar assinatura", ACCENT, Color.WHITE);
-        add.setTextSize(16);
-        add.setLayoutParams(matchWrap());
-        add.setOnClickListener(v -> showForm(null, null, null));
-        footer.addView(add);
-        root.addView(footer);
+        if (tab == 0) {
+            footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+            Button add = button("+  Adicionar assinatura", ACCENT, Color.WHITE);
+            add.setTextSize(16);
+            add.setLayoutParams(matchWrap());
+            add.setOnClickListener(v -> showForm(null, null, null));
+            footer.addView(add);
+            root.addView(footer);
+        }
 
         setContentView(root);
         if (!entranceDone) {
@@ -1404,10 +1413,196 @@ public class MainActivity extends Activity {
             content.addView(up);
         }
 
-        content.addView(automationCard());
+    }
 
-        content.addView(cloudCard());
 
+    // ------------------------------------------------------------ ajustes
+
+    private void buildSettingsTab(LinearLayout content) {
+        if (settingsPage >= 0) {
+            Button back = button("<  Ajustes", SURFACE2, TEXT);
+            back.setOnClickListener(v -> { settingsPage = -1; showMain(); });
+            content.addView(back);
+            gap(content, 14);
+            switch (settingsPage) {
+                case 0: content.addView(automationCard()); break;
+                case 1: content.addView(cloudCard()); break;
+                case 2: content.addView(backupFileCard()); break;
+                case 3: content.addView(tourCard()); break;
+                case 4: content.addView(updateCard()); break;
+                default: content.addView(aboutCard()); break;
+            }
+            return;
+        }
+        content.addView(settingsEntry(0, "Automação",
+                "Notificações do banco e extrato"));
+        content.addView(settingsEntry(1, "Backup na nuvem",
+                "Arquivo no Drive, OneDrive ou Dropbox"));
+        content.addView(settingsEntry(2, "Backup em arquivo",
+                "Exportar e importar"));
+        content.addView(settingsEntry(3, "Tour inicial",
+                "Rever a apresentação"));
+        content.addView(settingsEntry(4, "Atualizações",
+                "Verificar novas versões"));
+        content.addView(settingsEntry(5, "Sobre",
+                "Renova v1.10.0 · Bmsao"));
+    }
+
+    private LinearLayout settingsEntry(int page, String title,
+                                       String subtitle) {
+        LinearLayout card = card();
+        LinearLayout line = row();
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.addView(text(title, 17, TEXT, true));
+        gap(left, 3);
+        left.addView(text(subtitle, 13, MUTED, false));
+        line.addView(left, weight(1));
+        line.addView(text(">", 20, MUTED, true));
+        card.addView(line);
+        card.setOnClickListener(v -> { settingsPage = page; showMain(); });
+        return card;
+    }
+
+
+    // ------------------------------------------------------------ atualizacoes
+
+    private String appVersion() {
+        try {
+            return getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "0";
+        }
+    }
+
+    private boolean updateAuto() {
+        return !"0".equals(cloudPref("update_auto"));
+    }
+
+    private LinearLayout updateCard() {
+        LinearLayout card = card();
+        card.addView(text("Atualizações", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Versão instalada: " + appVersion()
+                + ". O Renova consulta a release mais recente no "
+                + "GitHub e avisa se houver uma nova. É a única "
+                + "coisa que usa internet, e nenhum dado seu é "
+                + "enviado.", 14, MUTED, false));
+        gap(card, 12);
+        CheckBox auto = new CheckBox(this);
+        auto.setText("Verificar automaticamente (1 vez por dia)");
+        auto.setTextColor(TEXT);
+        auto.setTextSize(15);
+        auto.setChecked(updateAuto());
+        auto.setOnCheckedChangeListener((v, checked) ->
+                cloudPut("update_auto", checked ? "1" : "0"));
+        card.addView(auto);
+        gap(card, 12);
+        Button check = button("Verificar agora", ACCENT, Color.WHITE);
+        check.setLayoutParams(matchWrap());
+        check.setOnClickListener(v -> checkUpdate(true));
+        card.addView(check);
+        return card;
+    }
+
+    private void maybeCheckUpdate() {
+        if (!updateAuto()) return;
+        String last = cloudPref("update_last_check");
+        long lastMs = 0;
+        try { lastMs = last == null ? 0 : Long.parseLong(last); }
+        catch (NumberFormatException ignored) {}
+        if (System.currentTimeMillis() - lastMs < 24L * 60 * 60 * 1000)
+            return;
+        checkUpdate(false);
+    }
+
+    private void checkUpdate(boolean announce) {
+        cloudPut("update_last_check",
+                String.valueOf(System.currentTimeMillis()));
+        new Thread(() -> {
+            String tag = null, url = null;
+            try {
+                java.net.HttpURLConnection conn =
+                        (java.net.HttpURLConnection) new java.net.URL(
+                                Update.LATEST_URL).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("Accept",
+                        "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "Renova");
+                if (conn.getResponseCode() == 200) {
+                    java.io.InputStream in = conn.getInputStream();
+                    java.io.ByteArrayOutputStream out =
+                            new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    String json = out.toString("UTF-8");
+                    tag = Update.jsonString(json, "tag_name");
+                    url = Update.jsonString(json, "html_url");
+                }
+                conn.disconnect();
+            } catch (Exception ignored) {
+                // sem rede ou repositorio privado: fica quieto
+            }
+            final String foundTag = tag;
+            final String foundUrl = url == null ? Update.RELEASES_URL : url;
+            runOnUiThread(() -> {
+                if (foundTag != null
+                        && Update.isNewer(appVersion(), foundTag)) {
+                    showUpdateDialog(foundTag, foundUrl);
+                } else if (announce) {
+                    toast(foundTag == null
+                            ? "Não consegui verificar agora. "
+                                    + "Confira a conexão e tente de novo."
+                            : "Você já está na versão mais recente ("
+                                    + appVersion() + ").");
+                }
+            });
+        }).start();
+    }
+
+    private void showUpdateDialog(String tag, String url) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Nova versão disponível", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("O Renova " + tag + " já saiu (você está "
+                + "na " + appVersion() + "). Quer abrir a página "
+                + "da release para baixar?", 15, MUTED, false));
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button open = button("Abrir release", ACCENT, Color.WHITE);
+        open.setLayoutParams(matchWrap());
+        open.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse(url)));
+            } catch (Exception ignored) {}
+        });
+        shell.addView(open);
+        gap(shell, 10);
+        Button later = button("Depois", SURFACE2, TEXT);
+        later.setLayoutParams(matchWrap());
+        later.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(later);
+        holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    private LinearLayout aboutCard() {
+        LinearLayout card = card();
+        card.addView(text("Renova v1.10.0", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Gerenciamento de assinaturas sem internet, "
+                + "sem conta e sem servidor. Seus dados ficam no "
+                + "aparelho, a menos que você ative um backup.\n\n"
+                + "Feito por Bmsao. Licença MIT.", 14, MUTED, false));
+        return card;
+    }
+
+    private LinearLayout backupFileCard() {
         LinearLayout backup = card();
         backup.addView(text("Backup em arquivo", 18, TEXT, true));
         gap(backup, 6);
@@ -1438,8 +1633,11 @@ public class MainActivity extends Activity {
         });
         backupRow.addView(importBtn, weight(1));
         backup.addView(backupRow);
-        content.addView(backup);
+        return backup;
 
+    }
+
+    private LinearLayout tourCard() {
         LinearLayout tour = card();
         tour.addView(text("Tour inicial", 18, TEXT, true));
         gap(tour, 6);
@@ -1449,7 +1647,8 @@ public class MainActivity extends Activity {
         Button tourBtn = button("Ver o tour", SURFACE2, TEXT);
         tourBtn.setOnClickListener(v -> showTour(0, 1));
         tour.addView(tourBtn, matchWrap());
-        content.addView(tour);
+        return tour;
+
     }
 
     private View summaryLine(String label, String value) {
@@ -2141,7 +2340,8 @@ public class MainActivity extends Activity {
                     toast(ok ? "Backup salvo no local escolhido. "
                                     + "Ele se atualiza sozinho."
                             : "Não consegui gravar nesse local.");
-                    tab = 1;
+                    tab = 2;
+                    settingsPage = 1;
                     showMain();
                 });
             } else if (requestCode == REQ_CLOUD_OPEN) {
@@ -2161,7 +2361,8 @@ public class MainActivity extends Activity {
                         return;
                     }
                     cloudPut("saf_uri", uri.toString());
-                    tab = 1;
+                    tab = 2;
+                    settingsPage = 1;
                     showRestoreChoice(remote,
                             "Backup restaurado do arquivo na nuvem. "
                                     + "Ele continua se atualizando aqui.");

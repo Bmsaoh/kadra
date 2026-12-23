@@ -10,7 +10,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-120%20passando-34E6AA)
+![Testes](https://img.shields.io/badge/testes-131%20passando-34E6AA)
 ![Tamanho](https://img.shields.io/badge/APK-~93%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
@@ -103,10 +103,11 @@ flowchart LR
 
 ## Privacidade
 
-- O app **não tem permissão de internet**. O backup na nuvem opcional é
+- A internet só é usada pelo **verificador de atualizações**
+  (consulta a release mais recente no GitHub, sem enviar dado
+  nenhum; pode desligar em Ajustes). O backup na nuvem opcional é
   um arquivo guardado pelo seu app de nuvem (Drive, OneDrive ou
-  Dropbox), escolhido pelo seletor do Android. Sem isso, nada sai do
-  aparelho.
+  Dropbox), escolhido pelo seletor do Android.
 - O login usa OAuth com PKCE e escopo mínimo: só a pasta privada do app
   em cada serviço, nunca o drive inteiro. Os tokens ficam cifrados com
   uma chave do Android Keystore.
@@ -156,7 +157,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 120 testes, rodados também no
+Android, e é testada direto na JVM — 131 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
@@ -205,8 +206,9 @@ importa manualmente. Nenhuma credencial bancária é pedida.
 <summary><strong>O app funciona sem internet?</strong></summary>
 
 Sim. Cadastro, lembretes, detecção e backup em arquivo funcionam
-offline, sem permissão de internet. O backup na nuvem opcional é um
-arquivo guardado pelo seu app de nuvem.
+offline. A rede só entra no verificador de atualizações
+(desligável) e o backup na nuvem opcional é um arquivo guardado
+pelo seu app de nuvem.
 
 </details>
 

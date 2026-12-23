@@ -4,6 +4,29 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.10.0] — 2026-12-23
+
+### Adicionado
+
+- Verificador de atualizações automático (1 vez por dia, pode
+  desligar em Ajustes → Atualizações): consulta a release mais
+  recente no GitHub e avisa se houver versão nova. A permissão de
+  internet voltou só para isso; nenhum dado é enviado.
+
+## [1.9.1] — 2026-12-23
+
+### Alterado
+
+- O botão de adicionar assinatura aparece só na aba Assinaturas.
+
+## [1.9.0] — 2026-12-23
+
+### Alterado
+
+- Nova aba Ajustes: Automação, Backup na nuvem, Backup em arquivo,
+  Tour inicial e Sobre saíram do Resumo, que ficou só com os
+  números (totais, categorias e próximas cobranças).
+
 ## [1.8.1] — 2026-12-23
 
 ### Alterado

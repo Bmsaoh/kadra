@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bmsao.renova"
-    android:versionCode="18"
-    android:versionName="1.8.1">
+    android:versionCode="21"
+    android:versionName="1.10.0">
 
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="34" />
 
-    <!-- Sem permissao de internet: o backup na nuvem e um arquivo
-         no app de nuvem da pessoa, pelo seletor do Android.
+    <!-- Internet: so o verificador de atualizacoes (consulta a
+         release mais recente no GitHub, sem enviar dado nenhum).
+         O backup na nuvem e um arquivo no app de nuvem da pessoa.
          Notificacoes: lembrete. Boot: reagendar lembretes. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
