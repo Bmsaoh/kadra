@@ -4,8 +4,8 @@
 
 [![Build](https://github.com/Bmsaoh/renova/actions/workflows/build.yml/badge.svg)](https://github.com/Bmsaoh/renova/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Bmsaoh/renova?label=release&color=8B5CF6)](https://github.com/Bmsaoh/renova/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Bmsaoh/renova/total?label=downloads&color=34E6AA)](https://github.com/Bmsaoh/renova/releases)
-[![Licença](https://img.shields.io/github/license/Bmsaoh/renova?color=151A24)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/Bmsaoh/renova/total?label=downloads&color=34E6AA&cacheSeconds=3600)](https://github.com/Bmsaoh/renova/releases)
+[![Licença](https://img.shields.io/github/license/Bmsaoh/renova?color=151A24&cacheSeconds=3600)](LICENSE)
 
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
