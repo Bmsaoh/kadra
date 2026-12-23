@@ -242,7 +242,7 @@ reais.
 ## Roadmap
 
 - [x] Publicar APK nas Releases
-- [ ] Chave de assinatura fixa nas releases (atualizar por cima sem reinstalar)
+- [x] Chave de assinatura fixa nas releases (atualizar por cima sem reinstalar)
 - [ ] Mais símbolos pré-definidos de ícone
 - [ ] Diálogo crescendo a partir do card tocado
 
