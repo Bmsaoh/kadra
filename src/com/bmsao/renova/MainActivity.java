@@ -808,6 +808,17 @@ public class MainActivity extends Activity {
         shell.addView(infoRow("Pagamentos registrados",
                 String.valueOf(s.paymentsCount), TEXT));
         shell.addView(infoRow("Total já pago", Sub.money(s.totalPaidCents), MINT));
+        java.util.List<long[]> history = s.paymentHistory();
+        if (!history.isEmpty()) {
+            gap(shell, 10);
+            shell.addView(text("HISTÓRICO DE PAGAMENTOS", 12, MUTED, true));
+            int shown = 0;
+            for (int i = history.size() - 1; i >= 0 && shown < 6; i--, shown++) {
+                long[] pay = history.get(i);
+                shell.addView(infoRow(Sub.dateLabel(pay[0]),
+                        Sub.money(pay[1]), TEXT));
+            }
+        }
         if (s.lastPaidDay >= 0)
             shell.addView(infoRow("Último pagamento",
                     Sub.dateLabel(s.lastPaidDay), TEXT));
@@ -889,6 +900,7 @@ public class MainActivity extends Activity {
                         copy.name = s.name + " (cópia)";
                         copy.paymentsCount = 0;
                         copy.totalPaidCents = 0;
+                        copy.paymentsHistory = "";
                         copy.lastPaidDay = -1;
                         subs.add(copy);
                         persist(); showMain();
@@ -1462,7 +1474,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.11.0 · Bmsao"));
+                "Renova v1.12.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -1610,7 +1622,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.11.0", 18, TEXT, true));
+        card.addView(text("Renova v1.12.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
@@ -1942,10 +1954,20 @@ public class MainActivity extends Activity {
             gap(card, 8);
             LinearLayout actions = row();
             if (match != null) {
+                if (match.priceCents != p.cents) {
+                    gap(card, 4);
+                    card.addView(text("Valor mudou: era "
+                            + Sub.money(match.priceCents) + ", veio "
+                            + Sub.money(p.cents)
+                            + ". Confirmar atualiza o cadastro.",
+                            14, AMBER, false));
+                    gap(card, 8);
+                }
                 Button confirm = button("Confirmar pagamento de " + match.name,
                         ACCENT, Color.WHITE);
                 confirm.setOnClickListener(v -> {
                     removePending(p);
+                    match.priceCents = p.cents;
                     markPaid(match);
                 });
                 actions.addView(confirm, weight(1));
@@ -1966,6 +1988,7 @@ public class MainActivity extends Activity {
                     created.paymentsCount = 1;
                     created.totalPaidCents = p.cents;
                     created.lastPaidDay = p.day;
+                    created.recordPayment(p.day, p.cents);
                     subs.add(created);
                     persist();
                     toast(who + " adicionada.");

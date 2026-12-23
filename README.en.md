@@ -53,7 +53,7 @@ their server. Renova goes the other way:
 | **Entries** | Name, amount, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, icon and notes |
 | **Icons** | Initial letter, 20 hand-drawn symbols (play, music, game, movie, cloud, home, car, pet...) or a custom photo from the gallery |
 | **Overview** | Monthly and yearly totals, charges due in the next 30 days, next charge highlighted |
-| **Mark as paid** | Records the payment and advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) |
+| **Mark as paid** | Records the payment in the history and advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) |
 | **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before; rescheduled on boot |
 | **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
 | **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category with bars |
@@ -150,7 +150,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 131 tests, also run in
+Android dependency, tested directly on the JVM — 135 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 

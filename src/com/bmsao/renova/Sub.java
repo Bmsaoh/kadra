@@ -59,6 +59,7 @@ public class Sub {
     public int paymentsCount;
     public long totalPaidCents;
     public long lastPaidDay = -1;
+    public String paymentsHistory = "";  // "dia:centavos;dia:centavos"
 
     public Sub copy() {
         Sub s = new Sub();
@@ -70,6 +71,7 @@ public class Sub {
         s.iconPreset = iconPreset; s.iconPhoto = iconPhoto;
         s.paymentsCount = paymentsCount;
         s.totalPaidCents = totalPaidCents; s.lastPaidDay = lastPaidDay;
+        s.paymentsHistory = paymentsHistory;
         return s;
     }
 
@@ -151,9 +153,41 @@ public class Sub {
     public void markPaid(long today) {
         paymentsCount++;
         totalPaidCents += priceCents;
+        recordPayment(today, priceCents);
         lastPaidDay = today;
         trial = false;
         nextChargeDay = advance(nextChargeDay, cycle, anchorDay);
+    }
+
+    /** Registra um pagamento no historico (ultimos 60). */
+    public void recordPayment(long day, long cents) {
+        String entry = day + ":" + cents;
+        paymentsHistory = paymentsHistory.isEmpty()
+                ? entry : paymentsHistory + ";" + entry;
+        String[] parts = paymentsHistory.split(";");
+        if (parts.length > 60) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = parts.length - 60; i < parts.length; i++) {
+                if (sb.length() > 0) sb.append(';');
+                sb.append(parts[i]);
+            }
+            paymentsHistory = sb.toString();
+        }
+    }
+
+    /** Historico como pares [dia, centavos], do mais antigo ao recente. */
+    public java.util.List<long[]> paymentHistory() {
+        java.util.List<long[]> out = new java.util.ArrayList<>();
+        if (paymentsHistory == null || paymentsHistory.isEmpty()) return out;
+        for (String part : paymentsHistory.split(";")) {
+            String[] kv = part.split(":");
+            if (kv.length != 2) continue;
+            try {
+                out.add(new long[]{Long.parseLong(kv[0]),
+                        Long.parseLong(kv[1])});
+            } catch (NumberFormatException ignored) { }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------ valores
@@ -339,6 +373,7 @@ public class Sub {
             num(sb, "paymentsCount", s.paymentsCount, false);
             num(sb, "totalPaidCents", s.totalPaidCents, false);
             num(sb, "lastPaidDay", s.lastPaidDay, false);
+            str(sb, "paymentsHistory", s.paymentsHistory);
             sb.append('}');
         }
         sb.append("]}");
@@ -431,6 +466,7 @@ public class Sub {
                 case "paymentsCount": s.paymentsCount = (int) p.number(); break;
                 case "totalPaidCents": s.totalPaidCents = p.number(); break;
                 case "lastPaidDay": s.lastPaidDay = p.number(); break;
+                case "paymentsHistory": s.paymentsHistory = p.string(); break;
                 default: p.skipValue(); break;
             }
             if (p.tryConsume('}')) break;
@@ -441,6 +477,7 @@ public class Sub {
         if (s.status < 0 || s.status > CANCELLED) s.status = ACTIVE;
         if (s.anchorDay < 1 || s.anchorDay > 31) s.anchorDay = ymd(s.nextChargeDay)[2];
         if (s.reminderDays < 0) s.reminderDays = 0;
+        if (s.paymentsHistory == null) s.paymentsHistory = "";
         if (s.name == null) s.name = "";
         if (s.category == null) s.category = "Outros";
         if (s.payment == null) s.payment = "Outro";

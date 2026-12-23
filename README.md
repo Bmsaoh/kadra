@@ -10,7 +10,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-131%20passando-34E6AA)
+![Testes](https://img.shields.io/badge/testes-135%20passando-34E6AA)
 ![Tamanho](https://img.shields.io/badge/APK-~97%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
@@ -54,7 +54,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Cadastro** | Nome, valor, ciclo (semanal a anual), próxima cobrança, categoria, forma de pagamento, status, teste grátis, cor, ícone e notas |
 | **Ícones** | Letra inicial, 20 símbolos desenhados (play, música, jogo, filme, nuvem, casa, carro, pet...) ou foto personalizada da galeria |
 | **Visão geral** | Total por mês e por ano, cobranças dos próximos 30 dias e a próxima cobrança em destaque |
-| **Marcar como paga** | Registra o pagamento e avança um ciclo mantendo o dia âncora (31/jan → 28/fev → 31/mar) |
+| **Marcar como paga** | Registra o pagamento no histórico e avança um ciclo mantendo o dia âncora (31/jan → 28/fev → 31/mar) |
 | **Lembretes** | Notificação às 9h, no dia ou 1, 3 ou 7 dias antes; reagendados ao ligar o celular |
 | **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência |
 | **Resumo** | Totais, total já pago, economia com canceladas e gasto por categoria com barras |
@@ -90,7 +90,7 @@ flowchart LR
 1. **Notificações do banco** — com a sua autorização nas configurações do
    Android, o Renova lê apenas notificações de apps bancários conhecidos
    (Nubank, Inter, Itaú, Mercado Pago, Google Play e outros). Ao detectar uma
-   cobrança, ele sugere confirmar o pagamento da assinatura correspondente ou
+   cobrança, ele sugere confirmar o pagamento da assinatura correspondente (avisando se o valor mudou) ou
    adicionar uma nova. Códigos de verificação, saldos e propagandas são
    ignorados.
 2. **Extrato OFX/CSV** — exporte o extrato do seu banco e importe no app. Ele
@@ -155,7 +155,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 131 testes, rodados também no
+Android, e é testada direto na JVM — 135 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
