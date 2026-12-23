@@ -45,8 +45,14 @@ jobs:
 
       - name: Chave de assinatura fixa
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS1: ${{ secrets.KEYSTORE_BASE64_1 }}
+          KS2: ${{ secrets.KEYSTORE_BASE64_2 }}
+          KS3: ${{ secrets.KEYSTORE_BASE64_3 }}
+          KS4: ${{ secrets.KEYSTORE_BASE64_4 }}
+          KS5: ${{ secrets.KEYSTORE_BASE64_5 }}
+          KS6: ${{ secrets.KEYSTORE_BASE64_6 }}
         run: |
+          KEYSTORE_BASE64="$KS1$KS2$KS3$KS4$KS5$KS6"
           if [ -n "$KEYSTORE_BASE64" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > .debug.keystore
             echo "Chave fixa restaurada do segredo."
