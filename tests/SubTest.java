@@ -212,8 +212,8 @@ public class SubTest {
         check("historico valor antigo", h.paymentHistory().get(0)[1] == 1990);
         check("historico reajuste", h.paymentHistory().get(1)[1] == 2490);
         List<Sub> one = new ArrayList<>(Arrays.asList(h));
-        Sub back = Sub.fromJson(Sub.toJson(one)).get(0);
-        check("historico no backup", back.paymentHistory().size() == 2);
+        Sub backH = Sub.fromJson(Sub.toJson(one)).get(0);
+        check("historico no backup", backH.paymentHistory().size() == 2);
 
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
