@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~80 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~97 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
