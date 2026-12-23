@@ -31,11 +31,13 @@ jobs:
             src/com/bmsao/renova/Detect.java \
             src/com/bmsao/renova/Tour.java \
             src/com/bmsao/renova/Cloud.java \
-            tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
+            src/com/bmsao/renova/Update.java \
+            tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java tests/UpdateTest.java
           java -cp /tmp/renova-test SubTest
           java -cp /tmp/renova-test DetectTest
           java -cp /tmp/renova-test TourTest
           java -cp /tmp/renova-test CloudTest
+          java -cp /tmp/renova-test UpdateTest
 
       - name: Compilar APK
         run: bash build.sh
