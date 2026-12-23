@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar build-tools e plataforma
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "build-tools;34.0.0" "platforms;android-34"
+
+      - name: Testes de logica
+        run: |
+          javac -encoding UTF-8 -d /tmp/renova-test \
+            src/com/bmsao/renova/Sub.java \
+            src/com/bmsao/renova/Detect.java \
+            src/com/bmsao/renova/Tour.java \
+            src/com/bmsao/renova/Cloud.java \
+            tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
+          java -cp /tmp/renova-test SubTest
+          java -cp /tmp/renova-test DetectTest
+          java -cp /tmp/renova-test TourTest
+          java -cp /tmp/renova-test CloudTest
+
+      - name: Compilar APK
+        run: bash build.sh
+
+      - name: Publicar APK como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: Renova-apk
+          path: Renova.apk
