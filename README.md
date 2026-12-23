@@ -11,7 +11,7 @@
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
 ![Testes](https://img.shields.io/badge/testes-131%20passando-34E6AA)
-![Tamanho](https://img.shields.io/badge/APK-~93%20KB-151A24)
+![Tamanho](https://img.shields.io/badge/APK-~97%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -31,7 +31,7 @@ gratuita de cobranças, sem servidor próprio e com backup opcional
 no Google Drive, OneDrive ou Dropbox.
 
 <div align="center">
-<img src="docs/preview.svg" alt="Prévia ilustrativa das telas Início, Resumo e Automação do Renova" width="92%">
+<img src="docs/preview.svg" alt="Prévia ilustrativa das telas Assinaturas, Resumo e Automação do Renova" width="92%">
 <br>
 <sub>Prévia ilustrativa da interface, com dados de exemplo.</sub>
 </div>
@@ -62,6 +62,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app; salvamento automático e restauração ao trocar de aparelho |
 | **Widget** | Próxima cobrança e total por mês na tela inicial |
 | **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 4 passos; dá para pular e rever em Ajustes |
+| **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes) |
 | **Interface** | Tema escuro violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
 
 ## Como a automação funciona
@@ -161,12 +162,14 @@ Android, e é testada direto na JVM — 131 testes, rodados também no
 javac -encoding UTF-8 -d /tmp/renova-test \
   src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
   src/com/bmsao/renova/Tour.java \
-  src/com/bmsao/renova/Cloud.java \
-  tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
+  src/com/bmsao/renova/Cloud.java src/com/bmsao/renova/Update.java \
+  tests/SubTest.java tests/DetectTest.java tests/TourTest.java \
+  tests/CloudTest.java tests/UpdateTest.java
 java -cp /tmp/renova-test SubTest
 java -cp /tmp/renova-test DetectTest
 java -cp /tmp/renova-test TourTest
 java -cp /tmp/renova-test CloudTest
+java -cp /tmp/renova-test UpdateTest
 ```
 
 ## Estrutura do projeto
@@ -186,7 +189,9 @@ renova/
 │   ├── Reminders.java       # lembretes de vencimento
 │   ├── Cloud.java           # envelope do backup na nuvem
 │   ├── Update.java          # verificador de atualizações
+│   ├── Store.java           # persistência local
 │   ├── Tour.java            # tour inicial
+│   ├── TourArtView.java     # ilustrações animadas do tour
 │   └── RenovaWidget.java    # widget de tela inicial
 └── tests/                   # testes JVM da lógica pura
 ```

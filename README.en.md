@@ -11,7 +11,7 @@
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
 ![Tests](https://img.shields.io/badge/tests-99%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~93%20KB-151A24)
+![Size](https://img.shields.io/badge/APK-~97%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
