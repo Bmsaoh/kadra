@@ -45,7 +45,7 @@ num servidor. O Renova faz o caminho inverso:
 | --- | --- |
 | **Você manda nos dados** | Sem servidor próprio e sem conta obrigatória. Suas assinaturas ficam no celular — e, se você quiser, uma cópia na sua nuvem. |
 | **Automação gratuita** | Detecta cobranças lendo as notificações dos apps do seu banco (com a sua autorização) e importando extratos OFX/CSV. |
-| **Leve de verdade** | APK de ~80 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
+| **Leve de verdade** | APK de ~97 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
 
 ## Funcionalidades
 
@@ -59,9 +59,9 @@ num servidor. O Renova faz o caminho inverso:
 | **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência |
 | **Resumo** | Totais, total já pago, economia com canceladas e gasto por categoria com barras |
 | **Backup** | Exportar e importar em JSON (juntar ou substituir), incluindo os ícones |
-| **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app e sem permissão de internet; salvamento automático e restauração ao trocar de aparelho |
+| **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app; salvamento automático e restauração ao trocar de aparelho |
 | **Widget** | Próxima cobrança e total por mês na tela inicial |
-| **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 4 passos; dá para pular e rever na aba Resumo |
+| **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 4 passos; dá para pular e rever em Ajustes |
 | **Interface** | Tema escuro violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
 
 ## Como a automação funciona
@@ -108,9 +108,6 @@ flowchart LR
   nenhum; pode desligar em Ajustes). O backup na nuvem opcional é
   um arquivo guardado pelo seu app de nuvem (Drive, OneDrive ou
   Dropbox), escolhido pelo seletor do Android.
-- O login usa OAuth com PKCE e escopo mínimo: só a pasta privada do app
-  em cada serviço, nunca o drive inteiro. Os tokens ficam cifrados com
-  uma chave do Android Keystore.
 - Assinaturas, extrato importado e cobranças detectadas ficam no
   aparelho, e o backup automático do Android fica desligado.
 - A leitura de notificações é opcional, autorizada por você, e restrita a
@@ -132,7 +129,7 @@ código nativo, o mesmo APK funciona em ARM, ARM64, x86 e x86_64.
 
 > [!IMPORTANT]
 > Antes de atualizar para uma versão nova, exporte um backup em
-> **Resumo → Backup**. Se uma versão não instalar por cima da anterior,
+> **Ajustes → Backup em arquivo**. Se uma versão não instalar por cima da anterior,
 > desinstale, instale a nova e importe o backup — seus dados voltam inteiros.
 
 ## Compilar
@@ -187,6 +184,9 @@ renova/
 │   ├── BankListener.java    # leitor de notificações bancárias
 │   ├── IconView.java        # ícones desenhados e foto personalizada
 │   ├── Reminders.java       # lembretes de vencimento
+│   ├── Cloud.java           # envelope do backup na nuvem
+│   ├── Update.java          # verificador de atualizações
+│   ├── Tour.java            # tour inicial
 │   └── RenovaWidget.java    # widget de tela inicial
 └── tests/                   # testes JVM da lógica pura
 ```
@@ -223,7 +223,7 @@ nativas, então um único APK serve para qualquer aparelho com Android 8.0+.
 <details>
 <summary><strong>Como levo meus dados para outro celular?</strong></summary>
 
-Em **Resumo → Backup**, exporte o JSON e importe no aparelho novo (dá para
+Em **Ajustes → Backup em arquivo**, exporte o JSON e importe no aparelho novo (dá para
 juntar com o que já existe lá ou substituir tudo). Os ícones personalizados
 vão junto.
 

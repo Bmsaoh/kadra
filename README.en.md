@@ -9,7 +9,7 @@
 
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
-![No internet](https://img.shields.io/badge/internet-not%20used-8B5CF6)
+![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
 ![Tests](https://img.shields.io/badge/tests-99%20passing-34E6AA)
 ![Size](https://img.shields.io/badge/APK-~93%20KB-151A24)
 
@@ -27,7 +27,7 @@
 
 An Android subscription manager: know how much you pay every month, when each
 charge is due, and get reminded beforehand — with free automatic charge
-detection, no server and no internet.
+detection and no server.
 
 <div align="center">
 <img src="docs/preview.svg" alt="Illustrative preview of Renova's Home, Summary and Automation screens" width="92%">
@@ -42,7 +42,7 @@ their server. Renova goes the other way:
 
 | | |
 | --- | --- |
-| **Nothing leaves the device** | No internet, no account, no server. Your subscriptions live only on your phone. |
+| **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
 | **Truly lightweight** | ~80 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
@@ -100,14 +100,15 @@ flowchart LR
 
 ## Privacy
 
-- The app **does not use the internet** — there is no network permission in
-  the manifest.
+- The internet is only used by the **update checker** (it queries the
+  latest GitHub release and sends no data; you can turn it off in
+  Settings).
 - Subscriptions, imported statements and detected charges stay **only on the
   device**, and Android's automatic backup is disabled.
 - Notification reading is optional, authorized by you, and restricted to
   known banking apps — filtering by package happens before any text is read.
-- Only two permissions: notifications (reminders) and boot (rescheduling
-  reminders).
+- Permissions: notifications (reminders), boot (rescheduling reminders)
+  and internet (update check only).
 
 ## Install
 
@@ -120,8 +121,8 @@ Requires **Android 8.0 (API 26) or newer**. Since the app is pure Java with no
 native code, the same APK runs on ARM, ARM64, x86 and x86_64.
 
 > [!IMPORTANT]
-> Before updating, export a backup under **Resumo → Backup** (Summary →
-> Backup). If a new version won't install over the previous one, uninstall,
+> Before updating, export a backup under **Ajustes → Backup em arquivo** (Settings →
+> File backup). If a new version won't install over the previous one, uninstall,
 > install the new one and import the backup — your data comes back intact.
 
 ## Build
