@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
     private Store store;
     private List<Sub> subs = new ArrayList<>();
     private int tab = 0;              // 0 assinaturas, 1 resumo, 2 ajustes
-    private int settingsPage = -1;    // -1 lista, 0..4 sub-telas
+    private int settingsPage = -1;
+    private View dialogOrigin;   // card tocado, p/ o dialogo crescer dele    // -1 lista, 0..4 sub-telas
     private int statusFilter = -1;    // -1 todas
     private int sort = Sub.SORT_DUE;
     private String query = "";
@@ -540,7 +541,7 @@ public class MainActivity extends Activity {
             nrow.addView(nright);
             nextCard.addView(nrow);
             final Sub nextTarget = next;
-            nextCard.setOnClickListener(v -> showDetail(nextTarget));
+            nextCard.setOnClickListener(v -> { dialogOrigin = v; showDetail(nextTarget); });
             content.addView(nextCard);
         }
 
@@ -688,8 +689,8 @@ public class MainActivity extends Activity {
         }
 
         pressable(c);
-        c.setOnClickListener(v -> showDetail(s));
-        c.setOnLongClickListener(v -> { showActions(s); return true; });
+        c.setOnClickListener(v -> { dialogOrigin = v; showDetail(s); });
+        c.setOnLongClickListener(v -> { dialogOrigin = v; showActions(s); return true; });
         return c;
     }
 
@@ -713,10 +714,26 @@ public class MainActivity extends Activity {
         }
         dialog.setOnShowListener(d -> {
             if (reducedMotion()) return;
-            content.setAlpha(0f);
-            content.setScaleX(0.92f);
-            content.setScaleY(0.92f);
-            content.setTranslationY(dp(18));
+            // Cresce a partir do card tocado, quando houver um.
+            if (dialogOrigin != null && dialogOrigin.isShown()) {
+                int[] originAt = new int[2];
+                int[] contentAt = new int[2];
+                dialogOrigin.getLocationOnScreen(originAt);
+                content.getLocationOnScreen(contentAt);
+                content.setPivotX(originAt[0]
+                        + dialogOrigin.getWidth() / 2f - contentAt[0]);
+                content.setPivotY(originAt[1]
+                        + dialogOrigin.getHeight() / 2f - contentAt[1]);
+                content.setAlpha(0f);
+                content.setScaleX(0.55f);
+                content.setScaleY(0.55f);
+            } else {
+                content.setAlpha(0f);
+                content.setScaleX(0.92f);
+                content.setScaleY(0.92f);
+                content.setTranslationY(dp(18));
+            }
+            dialogOrigin = null;
             content.animate().alpha(1f).scaleX(1f).scaleY(1f)
                     .translationY(0f).setDuration(300)
                     .setInterpolator(EASE_OUT).start();
@@ -1407,7 +1424,7 @@ public class MainActivity extends Activity {
                 line.addView(text(Sub.money(s.priceCents), 15, TEXT, true));
                 line.setPadding(0, dp(6), 0, dp(6));
                 final Sub target = s;
-                line.setOnClickListener(v -> showDetail(target));
+                line.setOnClickListener(v -> { dialogOrigin = v; showDetail(target); });
                 up.addView(line);
             }
             content.addView(up);
@@ -1445,7 +1462,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.10.0 · Bmsao"));
+                "Renova v1.11.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -1593,7 +1610,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.10.0", 18, TEXT, true));
+        card.addView(text("Renova v1.11.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "

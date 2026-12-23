@@ -23,7 +23,9 @@ public class IconView extends View {
 
     public static final String[] PRESET_NAMES = {
             "Play", "Música", "Jogo", "Filme", "Nuvem", "Coração",
-            "Livro", "Carrinho", "Raio", "Estrela", "TV", "Esporte"};
+            "Livro", "Carrinho", "Raio", "Estrela", "TV", "Esporte",
+            "Casa", "Carro", "Comida", "Saúde", "Viagem", "Trabalho",
+            "Pet", "Café"};
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int bgColor = Color.parseColor("#8B5CF6");
@@ -218,6 +220,110 @@ public class IconView extends View {
                 p.lineTo(cx - 6 * u, cy + 10 * u);
                 p.close();
                 c.drawPath(p, paint);
+                break;
+            case 12: // casa
+                p.moveTo(cx, cy - 26 * u);
+                p.lineTo(cx + 26 * u, cy - 2 * u);
+                p.lineTo(cx + 18 * u, cy - 2 * u);
+                p.lineTo(cx + 18 * u, cy + 24 * u);
+                p.lineTo(cx - 18 * u, cy + 24 * u);
+                p.lineTo(cx - 18 * u, cy - 2 * u);
+                p.lineTo(cx - 26 * u, cy - 2 * u);
+                p.close();
+                c.drawPath(p, paint);
+                paint.setColor(bgColor);
+                c.drawRect(cx - 6 * u, cy + 4 * u, cx + 6 * u,
+                        cy + 24 * u, paint);
+                break;
+            case 13: // carro
+                c.drawRoundRect(new RectF(cx - 26 * u, cy - 2 * u,
+                        cx + 26 * u, cy + 14 * u), 6 * u, 6 * u, paint);
+                p.moveTo(cx - 16 * u, cy - 2 * u);
+                p.lineTo(cx - 8 * u, cy - 16 * u);
+                p.lineTo(cx + 10 * u, cy - 16 * u);
+                p.lineTo(cx + 18 * u, cy - 2 * u);
+                p.close();
+                c.drawPath(p, paint);
+                paint.setColor(bgColor);
+                c.drawCircle(cx - 15 * u, cy + 14 * u, 6 * u, paint);
+                c.drawCircle(cx + 15 * u, cy + 14 * u, 6 * u, paint);
+                break;
+            case 14: // comida (talheres)
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(6 * u);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                c.drawLine(cx - 12 * u, cy - 24 * u, cx - 12 * u,
+                        cy - 6 * u, paint);
+                c.drawLine(cx - 20 * u, cy - 24 * u, cx - 20 * u,
+                        cy - 10 * u, paint);
+                c.drawLine(cx - 4 * u, cy - 24 * u, cx - 4 * u,
+                        cy - 10 * u, paint);
+                c.drawLine(cx - 12 * u, cy - 6 * u, cx - 12 * u,
+                        cy + 24 * u, paint);
+                c.drawLine(cx + 14 * u, cy - 24 * u, cx + 14 * u,
+                        cy + 24 * u, paint);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawOval(new RectF(cx + 6 * u, cy - 26 * u,
+                        cx + 22 * u, cy - 2 * u), paint);
+                break;
+            case 15: // saude (cruz)
+                c.drawRoundRect(new RectF(cx - 8 * u, cy - 24 * u,
+                        cx + 8 * u, cy + 24 * u), 4 * u, 4 * u, paint);
+                c.drawRoundRect(new RectF(cx - 24 * u, cy - 8 * u,
+                        cx + 24 * u, cy + 8 * u), 4 * u, 4 * u, paint);
+                break;
+            case 16: // viagem (aviao)
+                p.moveTo(cx + 26 * u, cy - 4 * u);
+                p.lineTo(cx - 4 * u, cy + 2 * u);
+                p.lineTo(cx - 14 * u, cy + 20 * u);
+                p.lineTo(cx - 20 * u, cy + 20 * u);
+                p.lineTo(cx - 16 * u, cy + 2 * u);
+                p.lineTo(cx - 26 * u, cy - 2 * u);
+                p.lineTo(cx - 26 * u, cy - 10 * u);
+                p.lineTo(cx - 14 * u, cy - 8 * u);
+                p.lineTo(cx - 6 * u, cy - 22 * u);
+                p.lineTo(cx + 2 * u, cy - 22 * u);
+                p.lineTo(cx + 8 * u, cy - 8 * u);
+                p.lineTo(cx + 26 * u, cy - 12 * u);
+                p.close();
+                c.drawPath(p, paint);
+                break;
+            case 17: // trabalho (maleta)
+                c.drawRoundRect(new RectF(cx - 26 * u, cy - 8 * u,
+                        cx + 26 * u, cy + 22 * u), 6 * u, 6 * u, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(6 * u);
+                c.drawRoundRect(new RectF(cx - 10 * u, cy - 22 * u,
+                        cx + 10 * u, cy - 6 * u), 5 * u, 5 * u, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(bgColor);
+                c.drawRect(cx - 26 * u, cy + 2 * u, cx + 26 * u,
+                        cy + 7 * u, paint);
+                break;
+            case 18: // pet (pata)
+                c.drawOval(new RectF(cx - 14 * u, cy - 2 * u,
+                        cx + 14 * u, cy + 22 * u), paint);
+                c.drawCircle(cx - 20 * u, cy - 8 * u, 7 * u, paint);
+                c.drawCircle(cx - 7 * u, cy - 16 * u, 7 * u, paint);
+                c.drawCircle(cx + 7 * u, cy - 16 * u, 7 * u, paint);
+                c.drawCircle(cx + 20 * u, cy - 8 * u, 7 * u, paint);
+                break;
+            case 19: // cafe (xicara)
+                p.moveTo(cx - 22 * u, cy - 10 * u);
+                p.lineTo(cx + 14 * u, cy - 10 * u);
+                p.lineTo(cx + 10 * u, cy + 18 * u);
+                p.lineTo(cx - 18 * u, cy + 18 * u);
+                p.close();
+                c.drawPath(p, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(6 * u);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                c.drawArc(new RectF(cx + 8 * u, cy - 8 * u,
+                        cx + 28 * u, cy + 12 * u), -70, 150, false, paint);
+                c.drawLine(cx - 12 * u, cy - 24 * u, cx - 12 * u,
+                        cy - 16 * u, paint);
+                c.drawLine(cx + 2 * u, cy - 24 * u, cx + 2 * u,
+                        cy - 16 * u, paint);
                 break;
             default: // esporte (haltere)
                 c.drawRect(cx - 8 * u, cy - 4 * u, cx + 8 * u, cy + 4 * u, paint);

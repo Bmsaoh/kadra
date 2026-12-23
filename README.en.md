@@ -51,7 +51,7 @@ their server. Renova goes the other way:
 | Area | What it does |
 | --- | --- |
 | **Entries** | Name, amount, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, icon and notes |
-| **Icons** | Initial letter, 12 hand-drawn symbols (play, music, game, movie, cloud...) or a custom photo from the gallery |
+| **Icons** | Initial letter, 20 hand-drawn symbols (play, music, game, movie, cloud, home, car, pet...) or a custom photo from the gallery |
 | **Overview** | Monthly and yearly totals, charges due in the next 30 days, next charge highlighted |
 | **Mark as paid** | Records the payment and advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) |
 | **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before; rescheduled on boot |
@@ -172,8 +172,8 @@ java -cp /tmp/renova-test UpdateTest
 
 - [x] Publish APKs on Releases
 - [x] Fixed signing key for releases (update in place without reinstalling)
-- [ ] More preset icon symbols
-- [ ] Dialog growing from the tapped card
+- [x] More preset icon symbols
+- [x] Dialog growing from the tapped card
 
 Version history in [CHANGELOG.md](CHANGELOG.md). Want to help? See
 [CONTRIBUTING.md](CONTRIBUTING.md).

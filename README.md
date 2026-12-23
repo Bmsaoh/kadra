@@ -52,7 +52,7 @@ num servidor. O Renova faz o caminho inverso:
 | Área | O que faz |
 | --- | --- |
 | **Cadastro** | Nome, valor, ciclo (semanal a anual), próxima cobrança, categoria, forma de pagamento, status, teste grátis, cor, ícone e notas |
-| **Ícones** | Letra inicial, 12 símbolos desenhados (play, música, jogo, filme, nuvem...) ou foto personalizada da galeria |
+| **Ícones** | Letra inicial, 20 símbolos desenhados (play, música, jogo, filme, nuvem, casa, carro, pet...) ou foto personalizada da galeria |
 | **Visão geral** | Total por mês e por ano, cobranças dos próximos 30 dias e a próxima cobrança em destaque |
 | **Marcar como paga** | Registra o pagamento e avança um ciclo mantendo o dia âncora (31/jan → 28/fev → 31/mar) |
 | **Lembretes** | Notificação às 9h, no dia ou 1, 3 ou 7 dias antes; reagendados ao ligar o celular |
@@ -248,8 +248,8 @@ reais.
 
 - [x] Publicar APK nas Releases
 - [x] Chave de assinatura fixa nas releases (atualizar por cima sem reinstalar)
-- [ ] Mais símbolos pré-definidos de ícone
-- [ ] Diálogo crescendo a partir do card tocado
+- [x] Mais símbolos pré-definidos de ícone
+- [x] Diálogo crescendo a partir do card tocado
 
 Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Quer ajudar? Veja
 [CONTRIBUTING.md](CONTRIBUTING.md).
