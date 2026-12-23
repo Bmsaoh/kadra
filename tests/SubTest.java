@@ -202,6 +202,19 @@ public class SubTest {
         eq("widget ignora pausadas", Sub.widgetLines(onlyPaused, today)[0],
                 "Nenhuma assinatura ativa");
 
+        Sub h = new Sub();
+        h.priceCents = 1990; h.cycle = Sub.MONTHLY;
+        h.nextChargeDay = Sub.epochDay(2026, 1, 10); h.anchorDay = 10;
+        h.markPaid(Sub.epochDay(2026, 1, 10));
+        h.priceCents = 2490;
+        h.markPaid(Sub.epochDay(2026, 2, 10));
+        check("historico 2 pagamentos", h.paymentHistory().size() == 2);
+        check("historico valor antigo", h.paymentHistory().get(0)[1] == 1990);
+        check("historico reajuste", h.paymentHistory().get(1)[1] == 2490);
+        List<Sub> one = new ArrayList<>(Arrays.asList(h));
+        Sub back = Sub.fromJson(Sub.toJson(one)).get(0);
+        check("historico no backup", back.paymentHistory().size() == 2);
+
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
     }
