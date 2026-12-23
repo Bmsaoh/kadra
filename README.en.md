@@ -58,7 +58,10 @@ their server. Renova goes the other way:
 | **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
 | **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category with bars |
 | **Backup** | Export and import as JSON (merge or replace), custom icons included |
+| **Cloud backup** | Backup file in your cloud (Drive, OneDrive or Dropbox) through Android's file picker, no in-app login; auto-save and restore on a new device |
 | **Widget** | Next charge and monthly total on the home screen |
+| **Intro tour** | On first launch the app asks if you want a 4-step animated tour; skippable and replayable in Settings |
+| **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings) |
 | **Interface** | Violet/mint dark theme, fluid animations with haptics, respects Android's "remove animations" setting |
 
 ## How automation works
@@ -147,7 +150,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 99 tests, also run in
+Android dependency, tested directly on the JVM — 131 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 
@@ -155,18 +158,20 @@ push:
 javac -encoding UTF-8 -d /tmp/renova-test \
   src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
   src/com/bmsao/renova/Tour.java \
-  src/com/bmsao/renova/Cloud.java \
-  tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
+  src/com/bmsao/renova/Cloud.java src/com/bmsao/renova/Update.java \
+  tests/SubTest.java tests/DetectTest.java tests/TourTest.java \
+  tests/CloudTest.java tests/UpdateTest.java
 java -cp /tmp/renova-test SubTest
 java -cp /tmp/renova-test DetectTest
 java -cp /tmp/renova-test TourTest
 java -cp /tmp/renova-test CloudTest
+java -cp /tmp/renova-test UpdateTest
 ```
 
 ## Roadmap
 
 - [x] Publish APKs on Releases
-- [ ] Fixed signing key for releases (update in place without reinstalling)
+- [x] Fixed signing key for releases (update in place without reinstalling)
 - [ ] More preset icon symbols
 - [ ] Dialog growing from the tapped card
 
