@@ -1,0 +1,2325 @@
+package com.bmsao.renova;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Renova: gerenciamento de assinaturas.
+ * Lista com busca/filtros/ordenacao, formulario completo, resumo com
+ * graficos por categoria, lembretes de vencimento e backup em JSON.
+ * Tudo fica no aparelho; internet so para o backup na nuvem
+ * opcional. Sem emojis na interface.
+ */
+public class MainActivity extends Activity {
+
+    private static final int REQ_EXPORT = 101;
+    private static final int REQ_IMPORT = 102;
+    private static final int REQ_NOTIF = 103;
+    private static final int REQ_STATEMENT = 104;
+    private static final int REQ_ICON_PHOTO = 105;
+    private static final int REQ_CLOUD_FILE = 106;
+    private static final int REQ_CLOUD_OPEN = 107;
+    private boolean entranceDone;
+    private double lastMonthlyShown = -1;
+    private Sub pendingDraft;
+    private Sub pendingExisting;
+    private Runnable captureForm;
+    private Runnable refreshIcons;
+    private boolean scrollToIcons;
+
+    private static final int BG = Color.parseColor("#0B0E14");
+    private static final int SURFACE = Color.parseColor("#151A24");
+    private static final int SURFACE2 = Color.parseColor("#1C2330");
+    private static final int TEXT = Color.parseColor("#F2F5F9");
+    private static final int MUTED = Color.parseColor("#9AA6B5");
+    private static final int ACCENT = Color.parseColor("#8B5CF6");
+    private static final int GREEN = Color.parseColor("#22C55E");
+    private static final int AMBER = Color.parseColor("#F59E0B");
+    private static final int RED = Color.parseColor("#EF4444");
+    private static final int BORDER = Color.parseColor("#2A3446");
+    private static final int MINT = Color.parseColor("#34E6AA");
+    private static final int MINT_BG = Color.parseColor("#10201C");
+    private static final int MINT_BORDER = Color.parseColor("#18503E");
+    private static final int VIOLET_D = Color.parseColor("#4C1D95");
+
+    private static final int[] PALETTE = {
+            Color.parseColor("#8B5CF6"), Color.parseColor("#E50914"),
+            Color.parseColor("#1DB954"), Color.parseColor("#38BDF8"),
+            Color.parseColor("#F59E0B"), Color.parseColor("#EC4899"),
+            Color.parseColor("#14B8A6"), Color.parseColor("#F97316")};
+
+    private static final String[][] SUGGESTIONS = {
+            {"Netflix", "Streaming"}, {"Spotify", "Música"},
+            {"Crunchyroll", "Streaming"}, {"YouTube Premium", "Streaming"},
+            {"Game Pass", "Jogos"}, {"Google One", "Nuvem e apps"}};
+
+    private Store store;
+    private List<Sub> subs = new ArrayList<>();
+    private int tab = 0;              // 0 assinaturas, 1 resumo
+    private int statusFilter = -1;    // -1 todas
+    private int sort = Sub.SORT_DUE;
+    private String query = "";
+    private boolean formOpen = false;
+    private boolean tourOpen = false;
+    private final android.os.Handler autoSyncHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable autoSyncRunnable;
+    private int tourStep = 0;
+    private LinearLayout listContainer;
+
+    // ------------------------------------------------------------ ciclo de vida
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        store = new Store(this);
+        subs = store.load();
+        Reminders.ensureChannel(this);
+        Reminders.rescheduleAll(this, subs);
+        RenovaWidget.updateAll(this);
+        showMain();
+        maybeAskTour();
+    }
+
+
+    @Override
+    public void onBackPressed() {
+        if (tourOpen) {
+            if (tourStep > 0) showTour(Tour.prev(tourStep), -1);
+            else finishTour(false);
+        } else if (formOpen) showMain();
+        else super.onBackPressed();
+    }
+
+    private void persist() {
+        store.save(subs);
+        scheduleAutoSync();
+        Reminders.rescheduleAll(this, subs);
+        RenovaWidget.updateAll(this);
+    }
+
+    private Sub byId(long id) {
+        for (Sub s : subs) if (s.id == id) return s;
+        return null;
+    }
+
+    // ------------------------------------------------------------ helpers de UI
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private GradientDrawable roundedStroke(int color, int radiusDp, int strokeColor) {
+        GradientDrawable g = rounded(color, radiusDp);
+        g.setStroke(Math.max(1, dp(1)), strokeColor);
+        return g;
+    }
+
+    private TextView text(String s, float size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLineSpacing(0, 1.15f);
+        return t;
+    }
+
+    private LinearLayout column(int paddingDp) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(paddingDp), dp(paddingDp), dp(paddingDp), dp(paddingDp));
+        return l;
+    }
+
+    private LinearLayout row() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private LinearLayout.LayoutParams weight(float w) {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+    }
+
+    private void gap(LinearLayout parent, int hDp) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(hDp)));
+        parent.addView(v);
+    }
+
+    private Button button(String label, int bg, int fg) {
+        Button b = makeButton(label, bg, fg);
+        pressable(b);
+        return b;
+    }
+
+    private Button makeButton(String label, int bg, int fg) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(15);
+        b.setTextColor(fg);
+        b.setAllCaps(false);
+        b.setBackground(bg == SURFACE2 ? roundedStroke(bg, 16, BORDER)
+                : rounded(bg, 16));
+        b.setMinHeight(dp(52));
+        b.setPadding(dp(16), dp(14), dp(16), dp(14));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private TextView chip(String label, boolean selected) {
+        TextView t = text(label, 14, selected ? Color.WHITE : MUTED, selected);
+        t.setBackground(selected ? rounded(ACCENT, 999)
+                : roundedStroke(SURFACE, 999, BORDER));
+        t.setPadding(dp(16), dp(10), dp(16), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(8), 0);
+        t.setLayoutParams(lp);
+        t.setClickable(true);
+        pressable(t);
+        return t;
+    }
+
+    /** Chips quebrando em linhas, sem vazar para fora da tela. */
+    private LinearLayout chipRow(List<TextView> chips) {
+        return chipWrap(chips, 3);
+    }
+
+    private LinearLayout chipWrap(List<TextView> chips, int perRow) {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout current = null;
+        for (int i = 0; i < chips.size(); i++) {
+            if (i % perRow == 0) {
+                current = row();
+                if (i > 0) {
+                    LinearLayout.LayoutParams lp = matchWrap();
+                    lp.setMargins(0, dp(8), 0, 0);
+                    current.setLayoutParams(lp);
+                }
+                outer.addView(current);
+            }
+            current.addView(chips.get(i));
+        }
+        return outer;
+    }
+
+    private EditText input(String hint, int inputType) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(MUTED);
+        e.setTextColor(TEXT);
+        e.setTextSize(16);
+        e.setInputType(inputType);
+        e.setBackground(roundedStroke(SURFACE, 16, BORDER));
+        e.setPadding(dp(16), dp(14), dp(16), dp(14));
+        e.setLayoutParams(matchWrap());
+        return e;
+    }
+
+    private Spinner spinner(String[] items, int selected) {
+        Spinner sp = new Spinner(this);
+        ArrayAdapter<String> ad = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, items);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(ad);
+        sp.setSelection(selected);
+        sp.setBackground(roundedStroke(SURFACE, 16, BORDER));
+        sp.setMinimumHeight(dp(52));
+        sp.setPadding(dp(16), dp(8), dp(16), dp(8));
+        sp.setLayoutParams(matchWrap());
+        return sp;
+    }
+
+    private TextView label(String s) {
+        TextView t = text(s.toUpperCase(java.util.Locale.ROOT), 12, MUTED, true);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(0, dp(16), 0, dp(8));
+        return t;
+    }
+
+    /** Marca do app: quadrado branco com R violeta, como o icone M1. */
+    private TextView brandMark() {
+        TextView mark = text("R", 24, VIOLET_D, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(rounded(Color.WHITE, 14));
+        mark.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        return mark;
+    }
+
+    private LinearLayout headerBlock(String title, String subtitle) {
+        LinearLayout head = row();
+        head.addView(brandMark());
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(14), 0, 0, 0);
+        titles.addView(text(title, 26, TEXT, true));
+        titles.addView(text(subtitle, 14, MUTED, false));
+        head.addView(titles, weight(1));
+        return head;
+    }
+
+    private IconView iconFor(Sub s, int sizeDp) {
+        IconView icon = new IconView(this);
+        icon.setIcon(PALETTE[Math.abs(s.colorIndex) % PALETTE.length],
+                s.iconKind, s.iconPreset,
+                s.name.isEmpty() ? "?" : s.name.substring(0, 1).toUpperCase(),
+                s.iconPhoto);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return icon;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = column(20);
+        c.setBackground(roundedStroke(SURFACE, 20, BORDER));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(12));
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    // ------------------------------------------------------------ animacoes
+
+    private static final android.view.animation.Interpolator EASE_OUT =
+            new android.view.animation.DecelerateInterpolator(1.6f);
+
+    private boolean reducedMotion() {
+        try {
+            return android.provider.Settings.Global.getFloat(
+                    getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f) == 0f;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void haptic(View v) {
+        if (v != null) v.performHapticFeedback(
+                android.view.HapticFeedbackConstants.CONFIRM);
+    }
+
+    /** Saida de dialogo: mais rapida e sutil que a entrada. */
+    private void dismissAnimated(AlertDialog dialog) {
+        if (dialog == null || !dialog.isShowing()) return;
+        if (reducedMotion() || dialog.getWindow() == null) {
+            dialog.dismiss();
+            return;
+        }
+        View decor = dialog.getWindow().getDecorView();
+        decor.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
+                .setDuration(160).setInterpolator(EASE_OUT)
+                .withEndAction(dialog::dismiss).start();
+    }
+
+    /** Entrada suave: sobe e aparece. */
+    private void animateIn(View v, long delay) {
+        if (reducedMotion()) return;
+        v.setAlpha(0f);
+        v.setTranslationY(dp(22));
+        v.animate().alpha(1f).translationY(0f)
+                .setStartDelay(delay).setDuration(380)
+                .setInterpolator(EASE_OUT).start();
+    }
+
+    /** Filhos entrando um apos o outro, em cascata. */
+    private void staggerIn(LinearLayout parent) {
+        if (reducedMotion()) return;
+        for (int i = 0; i < parent.getChildCount(); i++)
+            animateIn(parent.getChildAt(i), Math.min(i, 10) * 45L);
+    }
+
+    /** Resposta ao toque: encolhe um pouco e volta. */
+    private void pressable(View v) {
+        v.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN)
+                view.animate().scaleX(0.97f).scaleY(0.97f)
+                        .setDuration(90).start();
+            else if (event.getAction() == android.view.MotionEvent.ACTION_UP
+                    || event.getAction() == android.view.MotionEvent.ACTION_CANCEL)
+                view.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(140).setInterpolator(EASE_OUT).start();
+            return false;
+        });
+    }
+
+    /** Numero contando ate o valor final. */
+    private void countUp(TextView tv, double targetCents) {
+        if (reducedMotion() || targetCents == lastMonthlyShown) {
+            tv.setText(Sub.moneyRounded(targetCents));
+            lastMonthlyShown = targetCents;
+            return;
+        }
+        lastMonthlyShown = targetCents;
+        android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(650);
+        anim.setInterpolator(EASE_OUT);
+        anim.addUpdateListener(a -> {
+            float f = (Float) a.getAnimatedValue();
+            tv.setText(Sub.moneyRounded(targetCents * f));
+        });
+        anim.start();
+    }
+
+    private void toast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------ tela principal
+
+    private void showMain() {
+        formOpen = false;
+        tourOpen = false;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = column(20);
+        header.setPadding(dp(20), dp(20), dp(20), dp(8));
+
+        LinearLayout tabs = row();
+        String[] tabNames = {"Assinaturas", "Resumo"};
+        for (int i = 0; i < tabNames.length; i++) {
+            final int idx = i;
+            TextView t = chip(tabNames[i], tab == i);
+            t.setTextSize(15);
+            t.setOnClickListener(v -> { tab = idx; showMain(); });
+            tabs.addView(t);
+        }
+        header.addView(tabs);
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout content = column(20);
+        content.setPadding(dp(20), dp(8), dp(20), dp(20));
+        scroll.addView(content);
+        root.addView(scroll);
+
+        if (tab == 0) buildListTab(content);
+        else buildSummaryTab(content);
+
+        LinearLayout footer = column(20);
+        footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+        Button add = button("+  Adicionar assinatura", ACCENT, Color.WHITE);
+        add.setTextSize(16);
+        add.setLayoutParams(matchWrap());
+        add.setOnClickListener(v -> showForm(null, null, null));
+        footer.addView(add);
+        root.addView(footer);
+
+        setContentView(root);
+        if (!entranceDone) {
+            entranceDone = true;
+            animateIn(header, 0);
+            staggerIn(content);
+            footer.setAlpha(0f);
+            footer.setTranslationY(dp(30));
+            footer.animate().alpha(1f).translationY(0f)
+                    .setStartDelay(160).setDuration(400)
+                    .setInterpolator(EASE_OUT).start();
+        } else if (!reducedMotion()) {
+            content.setAlpha(0f);
+            content.animate().alpha(1f).setDuration(160)
+                    .setInterpolator(EASE_OUT).start();
+        }
+    }
+
+    private void buildListTab(LinearLayout content) {
+        long today = Sub.today();
+        buildPendingCard(content);
+        double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
+        int activeCount = 0;
+        for (Sub s : subs) if (s.status == Sub.ACTIVE) activeCount++;
+
+        LinearLayout summary = card();
+        TextView heroLabel = text("TOTAL POR MÊS", 12, MUTED, true);
+        heroLabel.setLetterSpacing(0.08f);
+        summary.addView(heroLabel);
+        TextView heroValue = text(Sub.moneyRounded(0), 44, TEXT, true);
+        summary.addView(heroValue);
+        countUp(heroValue, monthly);
+        gap(summary, 4);
+        summary.addView(text(Sub.moneyRounded(monthly * 12) + " por ano  ·  "
+                + activeCount + (activeCount == 1 ? " ativa" : " ativas")
+                + "  ·  " + Sub.money(Sub.dueWithinCents(subs, today, 30))
+                + " nos próximos 30 dias", 14, MUTED, false));
+        content.addView(summary);
+
+        Sub next = Sub.nextDue(subs, today);
+        if (next != null) {
+            long d = next.daysUntil(today);
+            LinearLayout nextCard = column(20);
+            nextCard.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
+            LinearLayout.LayoutParams nlp = matchWrap();
+            nlp.setMargins(0, 0, 0, dp(12));
+            nextCard.setLayoutParams(nlp);
+            TextView nl = text("PRÓXIMA COBRANÇA", 12, MINT, true);
+            nl.setLetterSpacing(0.08f);
+            nextCard.addView(nl);
+            gap(nextCard, 6);
+            LinearLayout nrow = row();
+            LinearLayout nleft = new LinearLayout(this);
+            nleft.setOrientation(LinearLayout.VERTICAL);
+            nleft.addView(text(next.name, 19, TEXT, true));
+            nleft.addView(text(Sub.dateLabel(next.nextChargeDay), 14, MUTED, false));
+            nrow.addView(nleft, weight(1));
+            LinearLayout nright = new LinearLayout(this);
+            nright.setOrientation(LinearLayout.VERTICAL);
+            nright.setGravity(Gravity.END);
+            TextView nprice = text(Sub.money(next.priceCents), 22, TEXT, true);
+            nprice.setGravity(Gravity.END);
+            nright.addView(nprice);
+            TextView ndue = text(Sub.dueLabel(d), 13,
+                    d < 0 ? RED : d <= 3 ? AMBER : MINT, true);
+            ndue.setGravity(Gravity.END);
+            nright.addView(ndue);
+            nrow.addView(nright);
+            nextCard.addView(nrow);
+            final Sub nextTarget = next;
+            nextCard.setOnClickListener(v -> showDetail(nextTarget));
+            content.addView(nextCard);
+        }
+
+        EditText search = input("Buscar assinatura",
+                InputType.TYPE_CLASS_TEXT);
+        search.setText(query);
+        search.setSelection(query.length());
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                query = s.toString();
+                refreshList();
+            }
+            public void afterTextChanged(Editable s) {}
+        });
+        content.addView(search);
+        gap(content, 10);
+
+        List<TextView> chips = new ArrayList<>();
+        String[] filters = {"Todas", "Ativas", "Pausadas", "Canceladas"};
+        int[] filterValues = {-1, Sub.ACTIVE, Sub.PAUSED, Sub.CANCELLED};
+        for (int i = 0; i < filters.length; i++) {
+            final int fv = filterValues[i];
+            TextView c = chip(filters[i], statusFilter == fv);
+            c.setOnClickListener(v -> { statusFilter = fv; showMain(); });
+            chips.add(c);
+        }
+        TextView sortChip = chip("Ordenar: " + Sub.SORT_NAMES[sort], false);
+        sortChip.setOnClickListener(v -> {
+            sort = (sort + 1) % Sub.SORT_NAMES.length;
+            showMain();
+        });
+        chips.add(sortChip);
+        content.addView(chipRow(chips));
+        gap(content, 14);
+
+        listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        content.addView(listContainer);
+        refreshList();
+    }
+
+    private LinearLayout statBox(String label, String value) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(text(value, 16, TEXT, true));
+        box.addView(text(label, 12, MUTED, false));
+        return box;
+    }
+
+    private void refreshList() {
+        if (listContainer == null) return;
+        listContainer.removeAllViews();
+        long today = Sub.today();
+        List<Sub> visible = Sub.filterSort(subs, query, statusFilter, sort);
+
+        if (subs.isEmpty()) {
+            LinearLayout empty = card();
+            empty.addView(text("Nenhuma assinatura ainda", 18, TEXT, true));
+            gap(empty, 6);
+            empty.addView(text("Adicione a primeira para acompanhar valores, "
+                    + "vencimentos e receber lembretes antes da cobrança. "
+                    + "Toque numa sugestão para começar:", 14, MUTED, false));
+            gap(empty, 12);
+            List<TextView> sugg = new ArrayList<>();
+            for (String[] s : SUGGESTIONS) {
+                TextView c = chip(s[0], false);
+                c.setOnClickListener(v -> showForm(null, s[0], s[1]));
+                sugg.add(c);
+            }
+            empty.addView(chipRow(sugg));
+            listContainer.addView(empty);
+            return;
+        }
+        if (visible.isEmpty()) {
+            LinearLayout empty = card();
+            empty.addView(text("Nada encontrado com esse filtro.", 15, MUTED, false));
+            listContainer.addView(empty);
+            return;
+        }
+        for (Sub s : visible) listContainer.addView(subCard(s, today));
+    }
+
+    private View subCard(Sub s, long today) {
+        LinearLayout c = card();
+        LinearLayout top = row();
+
+        top.addView(iconFor(s, 52));
+
+        LinearLayout middle = new LinearLayout(this);
+        middle.setOrientation(LinearLayout.VERTICAL);
+        middle.setPadding(dp(12), 0, dp(8), 0);
+        String badges = "";
+        if (s.trial) badges += " · Teste grátis";
+        if (s.status == Sub.PAUSED) badges += " · Pausada";
+        if (s.status == Sub.CANCELLED) badges += " · Cancelada";
+        middle.addView(text(s.name + badges, 17, TEXT, true));
+        middle.addView(text(s.category + " · " + s.payment, 13, MUTED, false));
+        top.addView(middle, weight(1));
+
+        LinearLayout priceBox = new LinearLayout(this);
+        priceBox.setOrientation(LinearLayout.VERTICAL);
+        priceBox.setGravity(Gravity.END);
+        TextView price = text(Sub.money(s.priceCents), 17, TEXT, true);
+        price.setGravity(Gravity.END);
+        priceBox.addView(price);
+        TextView suffix = text(Sub.CYCLE_SUFFIX[s.cycle].replace("/", "por "),
+                12, MUTED, false);
+        suffix.setGravity(Gravity.END);
+        priceBox.addView(suffix);
+        top.addView(priceBox);
+        c.addView(top);
+
+        gap(c, 10);
+        long d = s.daysUntil(today);
+        String dueText;
+        int dueColor;
+        if (s.status != Sub.ACTIVE) {
+            dueText = "Próxima cobrança seria em " + Sub.dateLabel(s.nextChargeDay);
+            dueColor = MUTED;
+        } else {
+            String when = d < 0 ? Sub.dueLabel(d)
+                    : Sub.dueLabel(d).replace("vence ", "");
+            dueText = (s.trial
+                    ? (d < 0 ? "Teste acabou · " : "Teste acaba ")
+                    : (d < 0 ? "Cobrança " : "Cobrança "))
+                    + when + " · " + Sub.dateLabel(s.nextChargeDay);
+            dueColor = d < 0 ? RED : d <= 3 ? AMBER : MUTED;
+        }
+        c.addView(text(dueText, 14, dueColor, d <= 3 && s.status == Sub.ACTIVE));
+
+        if (s.status == Sub.ACTIVE) {
+            gap(c, 10);
+            LinearLayout actions = row();
+            Button paid = button("Marcar como paga", SURFACE2, MINT);
+            paid.setOnClickListener(v -> markPaid(s));
+            actions.addView(paid, weight(1));
+            View spacer = new View(this);
+            spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+            actions.addView(spacer);
+            Button edit = button("Editar", SURFACE2, TEXT);
+            edit.setOnClickListener(v -> showForm(s, null, null));
+            actions.addView(edit, weight(1));
+            c.addView(actions);
+        }
+
+        pressable(c);
+        c.setOnClickListener(v -> showDetail(s));
+        c.setOnLongClickListener(v -> { showActions(s); return true; });
+        return c;
+    }
+
+    private void markPaid(Sub s) {
+        haptic(getWindow().getDecorView());
+        s.markPaid(Sub.today());
+        persist();
+        toast(s.name + " paga. Próxima cobrança em "
+                + Sub.dateLabel(s.nextChargeDay) + ".");
+        showMain();
+    }
+
+    /** Casca de dialogo no visual do app (superficie escura, cantos 24). */
+    private AlertDialog styledDialog(LinearLayout content) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(content).create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setDimAmount(0.62f);
+        }
+        dialog.setOnShowListener(d -> {
+            if (reducedMotion()) return;
+            content.setAlpha(0f);
+            content.setScaleX(0.92f);
+            content.setScaleY(0.92f);
+            content.setTranslationY(dp(18));
+            content.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .translationY(0f).setDuration(300)
+                    .setInterpolator(EASE_OUT).start();
+        });
+        return dialog;
+    }
+
+    private LinearLayout dialogShell() {
+        LinearLayout shell = column(24);
+        shell.setBackground(roundedStroke(SURFACE, 24, BORDER));
+        return shell;
+    }
+
+    private LinearLayout infoRow(String label, String value, int valueColor) {
+        LinearLayout line = row();
+        line.setPadding(0, dp(7), 0, dp(7));
+        line.addView(text(label, 14, MUTED, false), weight(1));
+        TextView v = text(value, 15, valueColor, true);
+        v.setGravity(Gravity.END);
+        line.addView(v);
+        return line;
+    }
+
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(BORDER);
+        v.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        return v;
+    }
+
+    private void showDetail(Sub s) {
+        long today = Sub.today();
+        LinearLayout shell = dialogShell();
+
+        LinearLayout top = row();
+        top.addView(iconFor(s, 56));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(14), 0, 0, 0);
+        titles.addView(text(s.name, 22, TEXT, true));
+        titles.addView(text(s.category + " · " + s.payment, 14, MUTED, false));
+        top.addView(titles, weight(1));
+        shell.addView(top);
+
+        gap(shell, 18);
+        LinearLayout priceRow = row();
+        priceRow.setGravity(Gravity.BOTTOM);
+        priceRow.addView(text(Sub.money(s.priceCents), 34, TEXT, true));
+        TextView suffix = text(" " + Sub.CYCLE_SUFFIX[s.cycle], 16, MUTED, false);
+        suffix.setPadding(0, 0, 0, dp(6));
+        priceRow.addView(suffix);
+        shell.addView(priceRow);
+        if (s.cycle != Sub.MONTHLY)
+            shell.addView(text("Equivale a " + Sub.moneyRounded(s.monthlyCents())
+                    + " por mês", 14, MUTED, false));
+
+        gap(shell, 14);
+        shell.addView(divider());
+        long d = s.daysUntil(today);
+        String status = Sub.STATUS_NAMES[s.status] + (s.trial ? " · teste grátis" : "");
+        shell.addView(infoRow("Status", status,
+                s.status == Sub.ACTIVE ? MINT : AMBER));
+        shell.addView(infoRow("Próxima cobrança",
+                Sub.dateLabel(s.nextChargeDay), TEXT));
+        shell.addView(infoRow("Vencimento", Sub.dueLabel(d),
+                d < 0 ? RED : d <= 3 ? AMBER : TEXT));
+        shell.addView(infoRow("Lembrete", s.reminderDays == 0
+                ? "No dia, às 9h"
+                : s.reminderDays + (s.reminderDays == 1 ? " dia" : " dias")
+                        + " antes, às 9h", TEXT));
+        shell.addView(infoRow("Pagamentos registrados",
+                String.valueOf(s.paymentsCount), TEXT));
+        shell.addView(infoRow("Total já pago", Sub.money(s.totalPaidCents), MINT));
+        if (s.lastPaidDay >= 0)
+            shell.addView(infoRow("Último pagamento",
+                    Sub.dateLabel(s.lastPaidDay), TEXT));
+        if (!s.notes.trim().isEmpty()) {
+            gap(shell, 10);
+            shell.addView(text(s.notes.trim(), 14, MUTED, false));
+        }
+
+        gap(shell, 20);
+        final AlertDialog[] holder = new AlertDialog[1];
+        if (s.status == Sub.ACTIVE) {
+            Button paid = button("Marcar como paga", ACCENT, Color.WHITE);
+            paid.setLayoutParams(matchWrap());
+            paid.setOnClickListener(v -> { dismissAnimated(holder[0]); markPaid(s); });
+            shell.addView(paid);
+            gap(shell, 10);
+        }
+        LinearLayout actions = row();
+        Button edit = button("Editar", SURFACE2, TEXT);
+        edit.setOnClickListener(v -> { dismissAnimated(holder[0]); showForm(s, null, null); });
+        actions.addView(edit, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        actions.addView(spacer);
+        Button close = button("Fechar", SURFACE2, TEXT);
+        close.setOnClickListener(v -> dismissAnimated(holder[0]));
+        actions.addView(close, weight(1));
+        shell.addView(actions);
+
+        holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    private void showActions(Sub s) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text(s.name, 20, TEXT, true));
+        gap(shell, 6);
+        shell.addView(text(Sub.money(s.priceCents) + " "
+                + Sub.CYCLE_SUFFIX[s.cycle] + " · " + Sub.STATUS_NAMES[s.status],
+                14, MUTED, false));
+        gap(shell, 16);
+        final AlertDialog[] holder = new AlertDialog[1];
+        List<String> items = new ArrayList<>();
+        items.add("Editar");
+        if (s.status == Sub.ACTIVE) items.add("Pausar");
+        if (s.status != Sub.ACTIVE) items.add("Reativar");
+        if (s.status != Sub.CANCELLED) items.add("Cancelar assinatura");
+        items.add("Duplicar");
+        items.add("Excluir");
+        for (String item : items) {
+            Button b = button(item, SURFACE2,
+                    item.equals("Excluir") ? RED : TEXT);
+            b.setLayoutParams(matchWrap());
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setOnClickListener(v -> {
+                dismissAnimated(holder[0]);
+                switch (item) {
+                    case "Editar":
+                        showForm(s, null, null);
+                        break;
+                    case "Pausar":
+                        s.status = Sub.PAUSED;
+                        persist(); showMain();
+                        toast(s.name + " pausada.");
+                        break;
+                    case "Reativar":
+                        s.status = Sub.ACTIVE;
+                        persist(); showMain();
+                        toast(s.name + " reativada.");
+                        break;
+                    case "Cancelar assinatura":
+                        s.status = Sub.CANCELLED;
+                        persist(); showMain();
+                        toast(s.name + " cancelada. Ela sai dos totais.");
+                        break;
+                    case "Duplicar": {
+                        Sub copy = s.copy();
+                        copy.id = store.nextId();
+                        copy.name = s.name + " (cópia)";
+                        copy.paymentsCount = 0;
+                        copy.totalPaidCents = 0;
+                        copy.lastPaidDay = -1;
+                        subs.add(copy);
+                        persist(); showMain();
+                        toast("Cópia criada: " + copy.name);
+                        break;
+                    }
+                    case "Excluir":
+                        confirmDelete(s);
+                        break;
+                }
+            });
+            shell.addView(b);
+            gap(shell, 8);
+        }
+        holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    private void confirmDelete(Sub s) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Excluir " + s.name + "?", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("A assinatura e o histórico de pagamentos dela "
+                + "serão apagados do aparelho.", 15, MUTED, false));
+        gap(shell, 20);
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout actions = row();
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setOnClickListener(v -> dismissAnimated(holder[0]));
+        actions.addView(back, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        actions.addView(spacer);
+        Button delete = button("Excluir", RED, Color.WHITE);
+        delete.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            subs.remove(s);
+            persist();
+            toast(s.name + " excluída.");
+            showMain();
+        });
+        actions.addView(delete, weight(1));
+        shell.addView(actions);
+        holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    // ------------------------------------------------------------ formulario
+
+    private void showFormDraft(Sub draft, Sub existing) {
+        // reaproveita showForm tratando o rascunho como base
+        Sub base = draft.copy();
+        if (existing == null) base.id = 0;
+        showFormInternal(base, existing, true);
+    }
+
+    private void showForm(Sub existing, String prefillName, String prefillCategory) {
+        showFormInternal(existing, existing, false, prefillName, prefillCategory);
+    }
+
+    private void showFormInternal(Sub base, Sub existing, boolean isDraft) {
+        showFormInternal(base, existing, isDraft, null, null);
+    }
+
+    private void showFormInternal(Sub base, Sub existing, boolean isDraft,
+                                  String prefillName, String prefillCategory) {
+        formOpen = true;
+        final Sub draft = base != null ? base.copy() : new Sub();
+        if (existing == null && !isDraft) {
+            draft.nextChargeDay = Sub.today();
+            draft.anchorDay = Sub.ymd(draft.nextChargeDay)[2];
+            draft.colorIndex = subs.size() % PALETTE.length;
+            if (prefillName != null) draft.name = prefillName;
+            if (prefillCategory != null) draft.category = prefillCategory;
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = column(20);
+        header.setPadding(dp(20), dp(20), dp(20), dp(4));
+        header.addView(headerBlock(
+                existing == null && !isDraft ? "Nova assinatura"
+                        : existing == null ? "Nova assinatura"
+                        : "Editar assinatura",
+                "Preencha e a gente lembra você"));
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout form = column(20);
+        form.setPadding(dp(20), dp(4), dp(20), dp(20));
+        scroll.addView(form);
+        root.addView(scroll);
+
+        form.addView(label("Nome"));
+        EditText nameInput = input("Ex.: Netflix", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        nameInput.setText(draft.name);
+        form.addView(nameInput);
+
+        form.addView(label("Valor da cobrança (R$)"));
+        EditText priceInput = input("Ex.: 29,90",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (draft.priceCents > 0)
+            priceInput.setText(String.format(java.util.Locale.ROOT, "%.2f",
+                    draft.priceCents / 100.0).replace('.', ','));
+        form.addView(priceInput);
+
+        form.addView(label("Ciclo de cobrança"));
+        LinearLayout cycleRow = new LinearLayout(this);
+        cycleRow.setOrientation(LinearLayout.VERTICAL);
+        form.addView(cycleRow);
+        final Runnable[] rebuildCycles = new Runnable[1];
+        rebuildCycles[0] = () -> {
+            cycleRow.removeAllViews();
+            List<TextView> chips = new ArrayList<>();
+            for (int i = 0; i < Sub.CYCLE_NAMES.length; i++) {
+                final int idx = i;
+                TextView c = chip(Sub.CYCLE_NAMES[i], draft.cycle == i);
+                c.setOnClickListener(v -> { draft.cycle = idx; rebuildCycles[0].run(); });
+                chips.add(c);
+            }
+            cycleRow.addView(chipRow(chips));
+        };
+        rebuildCycles[0].run();
+
+        form.addView(label("Próxima cobrança"));
+        Button dateButton = button(Sub.dateLabel(draft.nextChargeDay), SURFACE2, TEXT);
+        dateButton.setLayoutParams(matchWrap());
+        dateButton.setOnClickListener(v -> {
+            int[] p = Sub.ymd(draft.nextChargeDay);
+            new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+                draft.nextChargeDay = Sub.epochDay(year, month + 1, dayOfMonth);
+                draft.anchorDay = dayOfMonth;
+                dateButton.setText(Sub.dateLabel(draft.nextChargeDay));
+            }, p[0], p[1] - 1, p[2]).show();
+        });
+        form.addView(dateButton);
+
+        CheckBox trialBox = new CheckBox(this);
+        trialBox.setText("Estou em teste grátis (a data acima é o fim do teste)");
+        trialBox.setTextColor(TEXT);
+        trialBox.setTextSize(15);
+        trialBox.setChecked(draft.trial);
+        trialBox.setPadding(0, dp(12), 0, 0);
+        form.addView(trialBox);
+
+        form.addView(label("Categoria"));
+        LinearLayout catRow = new LinearLayout(this);
+        catRow.setOrientation(LinearLayout.VERTICAL);
+        form.addView(catRow);
+        final Runnable[] rebuildCats = new Runnable[1];
+        rebuildCats[0] = () -> {
+            catRow.removeAllViews();
+            List<TextView> chips = new ArrayList<>();
+            for (String cat : Sub.CATEGORIES) {
+                TextView c = chip(cat, cat.equals(draft.category));
+                c.setOnClickListener(v -> { draft.category = cat; rebuildCats[0].run(); });
+                chips.add(c);
+            }
+            catRow.addView(chipRow(chips));
+        };
+        rebuildCats[0].run();
+
+        form.addView(label("Forma de pagamento"));
+        Spinner paymentSpinner = spinner(Sub.PAYMENTS,
+                indexOf(Sub.PAYMENTS, draft.payment));
+        form.addView(paymentSpinner);
+
+        form.addView(label("Status"));
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.VERTICAL);
+        form.addView(statusRow);
+        final Runnable[] rebuildStatus = new Runnable[1];
+        rebuildStatus[0] = () -> {
+            statusRow.removeAllViews();
+            List<TextView> chips = new ArrayList<>();
+            for (int i = 0; i < Sub.STATUS_NAMES.length; i++) {
+                final int idx = i;
+                TextView c = chip(Sub.STATUS_NAMES[i], draft.status == i);
+                c.setOnClickListener(v -> { draft.status = idx; rebuildStatus[0].run(); });
+                chips.add(c);
+            }
+            statusRow.addView(chipRow(chips));
+        };
+        rebuildStatus[0].run();
+
+        form.addView(label("Lembrete de vencimento"));
+        String[] reminderLabels = {"No dia, às 9h", "1 dia antes, às 9h",
+                "3 dias antes, às 9h", "7 dias antes, às 9h"};
+        int[] reminderValues = {0, 1, 3, 7};
+        int reminderSel = 2;
+        for (int i = 0; i < reminderValues.length; i++)
+            if (reminderValues[i] == draft.reminderDays) reminderSel = i;
+        Spinner reminderSpinner = spinner(reminderLabels, reminderSel);
+        form.addView(reminderSpinner);
+
+        form.addView(label("Cor do ícone"));
+        LinearLayout colorRow = row();
+        final Runnable[] rebuildColors = new Runnable[1];
+        rebuildColors[0] = () -> {
+            colorRow.removeAllViews();
+            for (int i = 0; i < PALETTE.length; i++) {
+                final int idx = i;
+                TextView dot = text("", 14, Color.WHITE, true);
+                dot.setContentDescription("Cor " + (i + 1));
+                GradientDrawable circle = new GradientDrawable();
+                circle.setShape(GradientDrawable.OVAL);
+                circle.setColor(PALETTE[i]);
+                if (draft.colorIndex == i) circle.setStroke(dp(3), Color.WHITE);
+                dot.setBackground(circle);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+                dot.setLayoutParams(lp);
+                dot.setClickable(true);
+                dot.setOnClickListener(v -> {
+                    draft.colorIndex = idx;
+                    rebuildColors[0].run();
+                    if (refreshIcons != null) refreshIcons.run();
+                });
+                LinearLayout cell = new LinearLayout(this);
+                cell.setGravity(Gravity.CENTER);
+                cell.addView(dot);
+                colorRow.addView(cell, weight(1));
+            }
+        };
+        rebuildColors[0].run();
+        form.addView(colorRow);
+
+        form.addView(label("Ícone"));
+        LinearLayout iconBox = new LinearLayout(this);
+        iconBox.setOrientation(LinearLayout.VERTICAL);
+        form.addView(iconBox);
+        final Runnable[] rebuildIcons = new Runnable[1];
+        rebuildIcons[0] = () -> {
+            iconBox.removeAllViews();
+            // linha de tipos: letra, foto
+            LinearLayout typeRow = row();
+            TextView letterChip = chip("Letra inicial",
+                    draft.iconKind == IconView.KIND_LETTER);
+            letterChip.setOnClickListener(v -> {
+                draft.iconKind = IconView.KIND_LETTER;
+                rebuildIcons[0].run();
+            });
+            typeRow.addView(letterChip);
+            TextView photoChip = chip(draft.iconPhoto.isEmpty()
+                    ? "Foto personalizada" : "Trocar foto",
+                    draft.iconKind == IconView.KIND_PHOTO);
+            photoChip.setOnClickListener(v -> {
+                if (captureForm != null) captureForm.run();
+                pendingDraft = draft;
+                pendingExisting = existing;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                startActivityForResult(intent, REQ_ICON_PHOTO);
+            });
+            typeRow.addView(photoChip);
+            if (draft.iconKind == IconView.KIND_PHOTO
+                    && !draft.iconPhoto.isEmpty()) {
+                IconView preview = iconFor(draft, 44);
+                typeRow.addView(preview);
+            }
+            iconBox.addView(typeRow);
+            gap(iconBox, 12);
+            // grade de simbolos pre-definidos, 6 por linha
+            for (int rowStart = 0; rowStart < IconView.PRESET_NAMES.length;
+                 rowStart += 6) {
+                LinearLayout gridRow = row();
+                for (int i = rowStart;
+                     i < Math.min(rowStart + 6, IconView.PRESET_NAMES.length);
+                     i++) {
+                    final int idx = i;
+                    LinearLayout cell = new LinearLayout(this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    cell.setGravity(Gravity.CENTER);
+                    IconView iv = new IconView(this);
+                    iv.setIcon(PALETTE[Math.abs(draft.colorIndex)
+                                    % PALETTE.length],
+                            IconView.KIND_PRESET, idx, "", "");
+                    iv.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+                    iv.setContentDescription(IconView.PRESET_NAMES[idx]);
+                    cell.addView(iv);
+                    TextView name = text(IconView.PRESET_NAMES[idx], 11,
+                            draft.iconKind == IconView.KIND_PRESET
+                                    && draft.iconPreset == idx ? MINT : MUTED,
+                            draft.iconKind == IconView.KIND_PRESET
+                                    && draft.iconPreset == idx);
+                    name.setGravity(Gravity.CENTER);
+                    cell.addView(name);
+                    cell.setPadding(0, dp(6), 0, dp(6));
+                    if (draft.iconKind == IconView.KIND_PRESET
+                            && draft.iconPreset == idx)
+                        cell.setBackground(roundedStroke(SURFACE2, 16, MINT));
+                    cell.setClickable(true);
+                    cell.setOnClickListener(v -> {
+                        draft.iconKind = IconView.KIND_PRESET;
+                        draft.iconPreset = idx;
+                        rebuildIcons[0].run();
+                    });
+                    gridRow.addView(cell, weight(1));
+                }
+                iconBox.addView(gridRow);
+            }
+        };
+        rebuildIcons[0].run();
+        refreshIcons = rebuildIcons[0];
+
+        form.addView(label("Notas (opcional)"));
+        EditText notesInput = input("Ex.: plano família, divido com meu irmão",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        notesInput.setMinLines(2);
+        notesInput.setText(draft.notes);
+        form.addView(notesInput);
+
+        // Guarda o que ja foi digitado/escolhido no rascunho. Sem isso,
+        // voltar do seletor de foto reconstruia o formulario e apagava
+        // nome, valor, pagamento, lembrete, teste gratis e notas.
+        captureForm = () -> {
+            draft.name = nameInput.getText().toString();
+            draft.priceCents = Sub.parseMoney(priceInput.getText().toString());
+            draft.trial = trialBox.isChecked();
+            draft.payment =
+                    Sub.PAYMENTS[paymentSpinner.getSelectedItemPosition()];
+            draft.reminderDays =
+                    reminderValues[reminderSpinner.getSelectedItemPosition()];
+            draft.notes = notesInput.getText().toString();
+        };
+
+        if (existing != null) {
+            gap(form, 18);
+            Button delete = button("Excluir assinatura", SURFACE2, RED);
+            delete.setLayoutParams(matchWrap());
+            delete.setOnClickListener(v -> confirmDelete(existing));
+            form.addView(delete);
+        }
+
+        LinearLayout footer = column(20);
+        footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+        LinearLayout footerRow = row();
+        Button cancel = button("Voltar", SURFACE2, TEXT);
+        cancel.setOnClickListener(v -> showMain());
+        footerRow.addView(cancel, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        footerRow.addView(spacer);
+        Button save = button("Salvar assinatura", ACCENT, Color.WHITE);
+        save.setOnClickListener(v -> {
+            String name = nameInput.getText().toString().trim();
+            long price = Sub.parseMoney(priceInput.getText().toString());
+            if (name.isEmpty()) {
+                toast("Dê um nome para a assinatura.");
+                nameInput.requestFocus();
+                return;
+            }
+            if (price < 0) {
+                toast("Informe o valor, por exemplo 29,90.");
+                priceInput.requestFocus();
+                return;
+            }
+            draft.name = name;
+            draft.priceCents = price;
+            draft.trial = trialBox.isChecked();
+            draft.payment = Sub.PAYMENTS[paymentSpinner.getSelectedItemPosition()];
+            draft.reminderDays =
+                    reminderValues[reminderSpinner.getSelectedItemPosition()];
+            draft.notes = notesInput.getText().toString().trim();
+            if (existing == null) {
+                draft.id = store.nextId();
+                subs.add(draft);
+            } else {
+                Sub target = byId(existing.id);
+                if (target != null) {
+                    int at = subs.indexOf(target);
+                    subs.set(at, draft);
+                }
+            }
+            persist();
+            if (draft.status == Sub.ACTIVE) maybeAskNotificationPermission();
+            haptic(getWindow().getDecorView());
+            toast(name + " salva.");
+            showMain();
+        });
+        footerRow.addView(save, weight(1));
+        footer.addView(footerRow);
+        root.addView(footer);
+
+        setContentView(root);
+        root.setAlpha(0f);
+        root.setTranslationX(dp(36));
+        root.animate().alpha(1f).translationX(0f).setDuration(320)
+                .setInterpolator(EASE_OUT).start();
+        if (scrollToIcons) {
+            scrollToIcons = false;
+            scroll.post(() -> scroll.scrollTo(0,
+                    Math.max(0, iconBox.getTop() - dp(48))));
+        }
+    }
+
+    private int indexOf(String[] items, String value) {
+        for (int i = 0; i < items.length; i++)
+            if (items[i].equals(value)) return i;
+        return items.length - 1;
+    }
+
+    private void maybeAskNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+        }
+    }
+
+    // ------------------------------------------------------------ resumo
+
+    private void buildSummaryTab(LinearLayout content) {
+        long today = Sub.today();
+        double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
+        double cancelledMonthly = Sub.totalMonthlyCents(subs, Sub.CANCELLED);
+        long totalPaid = 0;
+        int active = 0, paused = 0, cancelled = 0;
+        for (Sub s : subs) {
+            totalPaid += s.totalPaidCents;
+            if (s.status == Sub.ACTIVE) active++;
+            else if (s.status == Sub.PAUSED) paused++;
+            else cancelled++;
+        }
+
+        String[][] stats = {
+                {"Por mês", Sub.moneyRounded(monthly)},
+                {"Por ano", Sub.moneyRounded(monthly * 12)},
+                {"Próximos 30 dias", Sub.money(Sub.dueWithinCents(subs, today, 30))},
+                {"Já pago no total", Sub.money(totalPaid)}};
+        int[] statColors = {TEXT, TEXT, AMBER, MINT};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout statRow = row();
+            statRow.setGravity(Gravity.TOP);
+            for (int cIdx = 0; cIdx < 2; cIdx++) {
+                int i = r * 2 + cIdx;
+                LinearLayout box = column(18);
+                box.setBackground(roundedStroke(SURFACE, 20, BORDER));
+                TextView sl = text(stats[i][0].toUpperCase(java.util.Locale.ROOT),
+                        11, MUTED, true);
+                sl.setLetterSpacing(0.06f);
+                box.addView(sl);
+                gap(box, 6);
+                box.addView(text(stats[i][1], 24, statColors[i], true));
+                LinearLayout.LayoutParams blp = weight(1);
+                blp.setMargins(cIdx == 0 ? 0 : dp(6), 0, cIdx == 0 ? dp(6) : 0, dp(12));
+                statRow.addView(box, blp);
+            }
+            content.addView(statRow);
+        }
+        content.addView(text(active + " ativas · " + paused + " pausadas · "
+                + cancelled + " canceladas", 14, MUTED, false));
+        gap(content, 14);
+        if (cancelledMonthly > 0) {
+            LinearLayout eco = column(20);
+            eco.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
+            LinearLayout.LayoutParams elp = matchWrap();
+            elp.setMargins(0, 0, 0, dp(12));
+            eco.setLayoutParams(elp);
+            eco.addView(text("Você economiza", 14, MUTED, false));
+            eco.addView(text(Sub.moneyRounded(cancelledMonthly) + "/mês",
+                    28, MINT, true));
+            eco.addView(text("com as assinaturas canceladas", 14, MUTED, false));
+            content.addView(eco);
+        }
+
+        // gasto mensal por categoria (so ativas)
+        Map<String, Double> byCategory = new LinkedHashMap<>();
+        for (Sub s : subs) {
+            if (s.status != Sub.ACTIVE) continue;
+            Double cur = byCategory.get(s.category);
+            byCategory.put(s.category, (cur == null ? 0 : cur) + s.monthlyCents());
+        }
+        if (!byCategory.isEmpty()) {
+            LinearLayout cats = card();
+            cats.addView(text("Gasto mensal por categoria", 18, TEXT, true));
+            gap(cats, 10);
+            double max = 0;
+            for (double v : byCategory.values()) max = Math.max(max, v);
+            List<Map.Entry<String, Double>> entries =
+                    new ArrayList<>(byCategory.entrySet());
+            entries.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+            int catIdx = 0;
+            for (Map.Entry<String, Double> e : entries) {
+                LinearLayout line = row();
+                line.addView(text(e.getKey(), 14, TEXT, false), weight(1));
+                line.addView(text(Sub.moneyRounded(e.getValue()), 14, TEXT, true));
+                cats.addView(line);
+                gap(cats, 4);
+                LinearLayout barTrack = row();
+                View bar = new View(this);
+                bar.setBackground(rounded(
+                        PALETTE[catIdx++ % PALETTE.length], 999));
+                float frac = max > 0 ? (float) (e.getValue() / max) : 0f;
+                bar.setLayoutParams(new LinearLayout.LayoutParams(0, dp(8),
+                        Math.max(frac, 0.02f)));
+                View rest = new View(this);
+                rest.setBackground(rounded(SURFACE2, 999));
+                rest.setLayoutParams(new LinearLayout.LayoutParams(0, dp(8),
+                        Math.max(1f - frac, 0.001f)));
+                barTrack.addView(bar);
+                barTrack.addView(rest);
+                cats.addView(barTrack);
+                gap(cats, 10);
+            }
+            content.addView(cats);
+        }
+
+        // proximas cobrancas
+        List<Sub> upcoming = Sub.filterSort(subs, "", Sub.ACTIVE, Sub.SORT_DUE);
+        if (!upcoming.isEmpty()) {
+            LinearLayout up = card();
+            up.addView(text("Próximas cobranças", 18, TEXT, true));
+            gap(up, 8);
+            int shown = 0;
+            for (Sub s : upcoming) {
+                if (shown++ >= 5) break;
+                long d = s.daysUntil(today);
+                LinearLayout line = row();
+                LinearLayout left = new LinearLayout(this);
+                left.setOrientation(LinearLayout.VERTICAL);
+                left.addView(text(s.name, 15, TEXT, true));
+                left.addView(text(Sub.dateLabel(s.nextChargeDay) + " · "
+                        + Sub.dueLabel(d), 13,
+                        d < 0 ? RED : d <= 3 ? AMBER : MUTED, false));
+                line.addView(left, weight(1));
+                line.addView(text(Sub.money(s.priceCents), 15, TEXT, true));
+                line.setPadding(0, dp(6), 0, dp(6));
+                final Sub target = s;
+                line.setOnClickListener(v -> showDetail(target));
+                up.addView(line);
+            }
+            content.addView(up);
+        }
+
+        content.addView(automationCard());
+
+        content.addView(cloudCard());
+
+        LinearLayout backup = card();
+        backup.addView(text("Backup em arquivo", 18, TEXT, true));
+        gap(backup, 6);
+        backup.addView(text("Exporte um arquivo com todas as assinaturas para "
+                + "guardar ou levar para outro celular. Os dados ficam só no "
+                + "aparelho, a menos que você ative o backup na nuvem.",
+                14, MUTED, false));
+        gap(backup, 12);
+        LinearLayout backupRow = row();
+        Button export = button("Exportar backup", SURFACE2, TEXT);
+        export.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "renova-backup.json");
+            startActivityForResult(intent, REQ_EXPORT);
+        });
+        backupRow.addView(export, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        backupRow.addView(spacer);
+        Button importBtn = button("Importar backup", SURFACE2, TEXT);
+        importBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_IMPORT);
+        });
+        backupRow.addView(importBtn, weight(1));
+        backup.addView(backupRow);
+        content.addView(backup);
+
+        LinearLayout tour = card();
+        tour.addView(text("Tour inicial", 18, TEXT, true));
+        gap(tour, 6);
+        tour.addView(text("Reveja o passo a passo rápido de como o "
+                + "Renova funciona.", 14, MUTED, false));
+        gap(tour, 12);
+        Button tourBtn = button("Ver o tour", SURFACE2, TEXT);
+        tourBtn.setOnClickListener(v -> showTour(0, 1));
+        tour.addView(tourBtn, matchWrap());
+        content.addView(tour);
+    }
+
+    private View summaryLine(String label, String value) {
+        LinearLayout line = row();
+        line.setPadding(0, dp(5), 0, dp(5));
+        line.addView(text(label, 14, MUTED, false), weight(1));
+        line.addView(text(value, 15, TEXT, true));
+        return line;
+    }
+
+    // ------------------------------------------------------------ tour inicial
+
+    private static final String[][] TOUR_TEXT = {
+            {"Suas assinaturas num lugar só",
+                    "Veja quanto você gasta por mês e por ano, o que vence "
+                            + "nos próximos 30 dias e qual é a próxima cobrança, "
+                            + "tudo na tela inicial."},
+            {"Adicione em segundos",
+                    "Toque no botão de adicionar, escolha uma sugestão ou "
+                            + "cadastre do zero: valor, ciclo, vencimento, "
+                            + "categoria, cor e ícone do seu jeito."},
+            {"Nunca perca um vencimento",
+                    "O Renova avisa antes de cada cobrança. Quando pagar, "
+                            + "toque em \"Marcar como paga\" e a próxima data "
+                            + "avança sozinha, sem perder o dia certo."},
+            {"Automação gratuita e privada",
+                    "Ative a leitura de notificações do banco ou importe "
+                            + "o extrato e o Renova detecta as cobranças. "
+                            + "Sem conectar conta de banco; e se quiser, "
+                            + "guarde um backup na nuvem para recuperar "
+                            + "em outro aparelho."}};
+
+    /** Primeira abertura: pergunta antes de mostrar qualquer tour. */
+    private void maybeAskTour() {
+        if (!Tour.shouldAsk(store.tourSeen(), !subs.isEmpty())) return;
+        LinearLayout shell = dialogShell();
+        shell.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView mark = brandMark();
+        LinearLayout markRow = row();
+        markRow.setGravity(Gravity.CENTER);
+        markRow.addView(mark);
+        shell.addView(markRow);
+        gap(shell, 18);
+
+        TextView title = text("Primeira vez por aqui?", 24, TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        shell.addView(title);
+        gap(shell, 8);
+        TextView body = text("Quer fazer um tour rápido, de menos de "
+                + "um minuto, para conhecer o Renova?", 15, MUTED, false);
+        body.setGravity(Gravity.CENTER);
+        shell.addView(body);
+        gap(shell, 22);
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button yes = button("Fazer o tour", ACCENT, Color.WHITE);
+        yes.setOnClickListener(v -> {
+            store.setTourSeen();
+            dismissAnimated(holder[0]);
+            showTour(0, 1);
+        });
+        shell.addView(yes, matchWrap());
+        gap(shell, 10);
+        Button no = button("Agora não", SURFACE2, TEXT);
+        no.setOnClickListener(v -> {
+            store.setTourSeen();
+            dismissAnimated(holder[0]);
+        });
+        shell.addView(no, matchWrap());
+        gap(shell, 10);
+        TextView hint = text("Você pode rever quando quiser, na aba Resumo.",
+                13, MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        shell.addView(hint);
+
+        holder[0] = styledDialog(shell);
+        holder[0].setCancelable(false);
+        holder[0].show();
+        if (!reducedMotion()) {
+            mark.setScaleX(0.6f);
+            mark.setScaleY(0.6f);
+            mark.animate().scaleX(1f).scaleY(1f).setStartDelay(120)
+                    .setDuration(420).setInterpolator(EASE_OUT).start();
+            animateIn(title, 160);
+            animateIn(body, 230);
+            animateIn(yes, 320);
+            animateIn(no, 390);
+        }
+    }
+
+    /** Tela cheia do tour: ilustracao animada, texto e navegacao. */
+    private void showTour(int step, int direction) {
+        tourOpen = true;
+        formOpen = false;
+        tourStep = Tour.clamp(step);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(24), dp(20), dp(24), dp(24));
+
+        // topo: marca + pular
+        LinearLayout top = row();
+        top.addView(brandMark());
+        TextView skip = text("Pular tour", 15, MUTED, true);
+        skip.setPadding(dp(16), dp(14), dp(4), dp(14));
+        skip.setClickable(true);
+        pressable(skip);
+        skip.setOnClickListener(v -> finishTour(false));
+        LinearLayout topRight = row();
+        topRight.setGravity(Gravity.END);
+        topRight.addView(skip);
+        top.addView(topRight, weight(1));
+        root.addView(top);
+
+        // ilustracao animada (arrastar troca de passo)
+        TourArtView art = new TourArtView(this);
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        art.setLayoutParams(artLp);
+        final float[] downX = new float[1];
+        art.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN)
+                downX[0] = e.getX();
+            else if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                float dx = e.getX() - downX[0];
+                if (dx < -dp(56) && !Tour.isLast(tourStep))
+                    showTour(Tour.next(tourStep), 1);
+                else if (dx > dp(56) && !Tour.isFirst(tourStep))
+                    showTour(Tour.prev(tourStep), -1);
+            }
+            return true;
+        });
+        root.addView(art);
+
+        // texto do passo
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(TOUR_TEXT[tourStep][0], 28, TEXT, true);
+        copy.addView(title);
+        gap(copy, 10);
+        copy.addView(text(TOUR_TEXT[tourStep][1], 16, MUTED, false));
+        root.addView(copy);
+        gap(root, 22);
+
+        // pontos de progresso
+        LinearLayout dots = row();
+        dots.setGravity(Gravity.CENTER);
+        for (int i = 0; i < Tour.STEPS; i++) {
+            View dot = new View(this);
+            boolean current = i == tourStep;
+            dot.setBackground(rounded(current ? MINT : BORDER, 999));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    dp(current ? 26 : 9), dp(9));
+            dlp.setMargins(dp(4), 0, dp(4), 0);
+            dot.setLayoutParams(dlp);
+            dots.addView(dot);
+        }
+        root.addView(dots);
+        gap(root, 20);
+
+        // navegacao: voltar + principal
+        LinearLayout nav = row();
+        if (!Tour.isFirst(tourStep)) {
+            Button back = button("Voltar", SURFACE2, TEXT);
+            back.setOnClickListener(v -> showTour(Tour.prev(tourStep), -1));
+            nav.addView(back, weight(1));
+            View spacer = new View(this);
+            spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+            nav.addView(spacer);
+        }
+        Button primary = button(Tour.primaryLabel(tourStep), ACCENT, Color.WHITE);
+        primary.setOnClickListener(v -> {
+            if (Tour.isLast(tourStep)) {
+                haptic(v);
+                finishTour(true);
+            } else {
+                showTour(Tour.next(tourStep), 1);
+            }
+        });
+        nav.addView(primary, weight(Tour.isFirst(tourStep) ? 1f : 1.6f));
+        root.addView(nav);
+
+        setContentView(root);
+        art.showStep(tourStep, !reducedMotion());
+
+        if (!reducedMotion()) {
+            float from = dp(46) * direction;
+            copy.setAlpha(0f);
+            copy.setTranslationX(from);
+            copy.animate().alpha(1f).translationX(0f)
+                    .setDuration(340).setInterpolator(EASE_OUT).start();
+            dots.setAlpha(0f);
+            dots.animate().alpha(1f).setStartDelay(90)
+                    .setDuration(300).start();
+            nav.setAlpha(0f);
+            nav.setTranslationY(dp(18));
+            nav.animate().alpha(1f).translationY(0f).setStartDelay(130)
+                    .setDuration(340).setInterpolator(EASE_OUT).start();
+        }
+    }
+
+    /** Fecha o tour; no fim, ja abre o cadastro da primeira assinatura. */
+    private void finishTour(boolean openForm) {
+        store.setTourSeen();
+        tourOpen = false;
+        if (openForm) showForm(null, null, null);
+        else showMain();
+    }
+
+    // ------------------------------------------------------------ automacao
+
+    private LinearLayout automationCard() {
+        LinearLayout auto = card();
+        auto.addView(text("Automação", 18, TEXT, true));
+        gap(auto, 6);
+        boolean enabled = BankListener.isEnabled(this);
+        auto.addView(text(enabled
+                ? "Leitura de notificações: ativada. Cobranças "
+                        + "detectadas aparecem na tela inicial para você confirmar."
+                : "Ative a leitura de notificações e o Renova "
+                        + "detecta as cobranças sozinho, sem conectar conta "
+                        + "nenhuma. Só apps de banco e a Google Play são lidos; "
+                        + "nada sai do aparelho.",
+                14, MUTED, false));
+        gap(auto, 12);
+        LinearLayout row1 = row();
+        Button notifBtn = button(enabled
+                ? "Gerenciar acesso às notificações"
+                : "Ativar leitura de notificações", ACCENT, Color.WHITE);
+        notifBtn.setOnClickListener(v -> startActivity(
+                new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        row1.addView(notifBtn, weight(1));
+        auto.addView(row1);
+        gap(auto, 10);
+        LinearLayout row2 = row();
+        Button stmtBtn = button("Importar extrato (OFX/CSV)", SURFACE2, TEXT);
+        stmtBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_STATEMENT);
+        });
+        row2.addView(stmtBtn, weight(1));
+        auto.addView(row2);
+        gap(auto, 8);
+        auto.addView(text("O extrato é analisado no aparelho: o Renova "
+                + "encontra cobranças recorrentes e sugere o cadastro.",
+                13, MUTED, false));
+        return auto;
+    }
+
+    private void buildPendingCard(LinearLayout content) {
+        List<BankListener.Pending> pending = BankListener.loadPending(this);
+        if (pending.isEmpty()) return;
+        LinearLayout card = column(20);
+        card.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(0, 0, 0, dp(12));
+        card.setLayoutParams(lp);
+        TextView title = text("COBRANÇAS DETECTADAS", 12, MINT, true);
+        title.setLetterSpacing(0.08f);
+        card.addView(title);
+        for (BankListener.Pending p : pending) {
+            gap(card, 12);
+            Detect.Charge charge = new Detect.Charge();
+            charge.merchant = p.merchant;
+            charge.cents = p.cents;
+            Sub match = Detect.matchCharge(charge, subs);
+            String who = p.merchant.isEmpty() ? "Cobrança" : p.merchant;
+            card.addView(text(who + " · " + Sub.money(p.cents) + " · "
+                    + Sub.dateLabel(p.day), 16, TEXT, true));
+            gap(card, 8);
+            LinearLayout actions = row();
+            if (match != null) {
+                Button confirm = button("Confirmar pagamento de " + match.name,
+                        ACCENT, Color.WHITE);
+                confirm.setOnClickListener(v -> {
+                    removePending(p);
+                    markPaid(match);
+                });
+                actions.addView(confirm, weight(1));
+            } else {
+                Button add = button("Adicionar assinatura", ACCENT, Color.WHITE);
+                add.setOnClickListener(v -> {
+                    removePending(p);
+                    Sub created = new Sub();
+                    created.id = store.nextId();
+                    created.name = who;
+                    created.priceCents = p.cents;
+                    created.cycle = Sub.MONTHLY;
+                    created.anchorDay = Sub.ymd(p.day)[2];
+                    created.nextChargeDay = Sub.advance(p.day, Sub.MONTHLY,
+                            created.anchorDay);
+                    created.category = Detect.guessCategory(who);
+                    created.colorIndex = subs.size() % PALETTE.length;
+                    created.paymentsCount = 1;
+                    created.totalPaidCents = p.cents;
+                    created.lastPaidDay = p.day;
+                    subs.add(created);
+                    persist();
+                    toast(who + " adicionada.");
+                    showMain();
+                });
+                actions.addView(add, weight(1));
+            }
+            View spacer = new View(this);
+            spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+            actions.addView(spacer);
+            Button ignore = button("Ignorar", SURFACE2, TEXT);
+            ignore.setOnClickListener(v -> { removePending(p); showMain(); });
+            actions.addView(ignore, weight(1));
+            card.addView(actions);
+        }
+        content.addView(card);
+    }
+
+    private void removePending(BankListener.Pending target) {
+        List<BankListener.Pending> list = BankListener.loadPending(this);
+        list.removeIf(p -> p.day == target.day && p.cents == target.cents
+                && p.merchant.equals(target.merchant));
+        BankListener.savePending(this, list);
+    }
+
+    /** Tela de revisao das assinaturas detectadas no extrato. */
+    private void showSuggestions(List<Detect.Suggestion> suggestions) {
+        formOpen = true;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        LinearLayout header = column(20);
+        header.setPadding(dp(20), dp(20), dp(20), dp(4));
+        header.addView(headerBlock("Detectadas no extrato",
+                suggestions.size() + " cobrança(s) recorrente(s) encontrada(s)"));
+        root.addView(header);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout content = column(20);
+        content.setPadding(dp(20), dp(8), dp(20), dp(20));
+        scroll.addView(content);
+        root.addView(scroll);
+        if (suggestions.isEmpty()) {
+            LinearLayout empty = card();
+            empty.addView(text("Nenhuma cobrança recorrente nova encontrada "
+                    + "nesse extrato. Tente um período maior (3 meses ou mais) "
+                    + "para o padrão aparecer.", 15, MUTED, false));
+            content.addView(empty);
+        }
+        for (Detect.Suggestion s : suggestions) {
+            LinearLayout c = card();
+            LinearLayout top = row();
+            TextView avatar = text(s.name.substring(0, 1).toUpperCase(),
+                    20, Color.WHITE, true);
+            avatar.setGravity(Gravity.CENTER);
+            avatar.setBackground(rounded(
+                    PALETTE[Math.abs(s.name.hashCode()) % PALETTE.length], 16));
+            avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+            top.addView(avatar);
+            LinearLayout middle = new LinearLayout(this);
+            middle.setOrientation(LinearLayout.VERTICAL);
+            middle.setPadding(dp(12), 0, dp(8), 0);
+            middle.addView(text(s.name, 17, TEXT, true));
+            middle.addView(text(s.category + " · " + s.occurrences
+                    + " cobranças no extrato", 13, MUTED, false));
+            top.addView(middle, weight(1));
+            LinearLayout priceBox = new LinearLayout(this);
+            priceBox.setOrientation(LinearLayout.VERTICAL);
+            priceBox.setGravity(Gravity.END);
+            TextView price = text(Sub.money(s.priceCents), 17, TEXT, true);
+            price.setGravity(Gravity.END);
+            priceBox.addView(price);
+            TextView suffix = text(Sub.CYCLE_SUFFIX[s.cycle].replace("/", "por "),
+                    12, MUTED, false);
+            suffix.setGravity(Gravity.END);
+            priceBox.addView(suffix);
+            top.addView(priceBox);
+            c.addView(top);
+            gap(c, 8);
+            c.addView(text("Próxima cobrança estimada: "
+                    + Sub.dateLabel(s.nextChargeDay), 14, MINT, true));
+            gap(c, 10);
+            Button add = button("Adicionar ao Renova", ACCENT, Color.WHITE);
+            add.setLayoutParams(matchWrap());
+            add.setOnClickListener(v -> {
+                Sub created = new Sub();
+                created.id = store.nextId();
+                created.name = s.name;
+                created.priceCents = s.priceCents;
+                created.cycle = s.cycle;
+                created.nextChargeDay = s.nextChargeDay;
+                created.anchorDay = Sub.ymd(s.nextChargeDay)[2];
+                created.category = s.category;
+                created.colorIndex = subs.size() % PALETTE.length;
+                subs.add(created);
+                persist();
+                suggestions.remove(s);
+                toast(s.name + " adicionada.");
+                if (suggestions.isEmpty()) { tab = 0; showMain(); }
+                else showSuggestions(suggestions);
+            });
+            c.addView(add);
+            content.addView(c);
+        }
+        LinearLayout footer = column(20);
+        footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setLayoutParams(matchWrap());
+        back.setOnClickListener(v -> showMain());
+        footer.addView(back);
+        root.addView(footer);
+        setContentView(root);
+        staggerIn(content);
+    }
+
+    // ------------------------------------------------------------ backup na nuvem
+
+    private String cloudPref(String key) {
+        return getSharedPreferences("renova_cloud", MODE_PRIVATE)
+                .getString(key, null);
+    }
+
+    private void cloudPut(String key, String value) {
+        android.content.SharedPreferences.Editor e =
+                getSharedPreferences("renova_cloud", MODE_PRIVATE).edit();
+        if (value == null) e.remove(key); else e.putString(key, value);
+        e.apply();
+    }
+
+    private boolean cloudAuto() {
+        return !"0".equals(cloudPref("cloud_auto"));
+    }
+
+    private String cloudEnvelope() {
+        return Cloud.wrap(Sub.toJson(subs), System.currentTimeMillis());
+    }
+
+    private String cloudDate(long millis) {
+        if (millis <= 0) return "nunca";
+        return new java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm",
+                new java.util.Locale("pt", "BR"))
+                .format(new java.util.Date(millis));
+    }
+
+    /** Cartao do Resumo: login nos servicos + arquivo na nuvem. */
+    private LinearLayout cloudCard() {
+        LinearLayout card = card();
+        card.addView(text("Backup na nuvem", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Escolha um local na sua nuvem uma vez e o "
+                + "Renova mantém o arquivo de backup atualizado lá. "
+                + "Se desinstalar ou trocar de aparelho, é só apontar "
+                + "para o mesmo arquivo e restaurar. Sem login no app "
+                + "e sem permissão de internet: quem guarda o arquivo "
+                + "é o seu app de nuvem.",
+                14, MUTED, false));
+        gap(card, 12);
+        gap(card, 14);
+        card.addView(divider());
+        gap(card, 12);
+        String safUri = cloudPref("saf_uri");
+        card.addView(text(safUri == null
+                ? "Escolha um local no Google Drive, OneDrive ou Dropbox "
+                        + "pelo seletor do Android e o Renova mantém o "
+                        + "arquivo de backup atualizado lá. Funciona já, "
+                        + "sem configurar login."
+                : "Arquivo escolhido. O Renova mantém o backup "
+                        + "atualizado nesse local. Último envio: "
+                        + cloudDate(safLastSync()) + ".",
+                14, MUTED, false));
+        gap(card, 10);
+        LinearLayout safActions = row();
+        Button choose = button(safUri == null
+                ? "Escolher local na nuvem" : "Trocar local",
+                safUri == null ? ACCENT : SURFACE2,
+                safUri == null ? Color.WHITE : TEXT);
+        choose.setOnClickListener(v -> chooseCloudFile());
+        safActions.addView(choose, weight(1));
+        if (safUri != null) {
+            safActions.addView(spacerView());
+            Button restore = button("Restaurar daqui", SURFACE2, TEXT);
+            restore.setOnClickListener(v -> restoreFromCloudFile());
+            safActions.addView(restore, weight(1));
+        }
+        card.addView(safActions);
+        if (safUri == null) {
+            gap(card, 10);
+            Button open = button("Já tenho um arquivo de backup",
+                    SURFACE2, TEXT);
+            open.setLayoutParams(matchWrap());
+            open.setOnClickListener(v -> openCloudFile());
+            card.addView(open);
+        }
+
+        gap(card, 12);
+        CheckBox auto = new CheckBox(this);
+        auto.setText("Salvar automaticamente ao alterar assinaturas");
+        auto.setTextColor(TEXT);
+        auto.setTextSize(15);
+        auto.setChecked(cloudAuto());
+        auto.setOnCheckedChangeListener((v, checked) ->
+                cloudPut("cloud_auto", checked ? "1" : "0"));
+        card.addView(auto);
+        return card;
+    }
+
+    private View spacerView() {
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        return spacer;
+    }
+
+    private long safLastSync() {
+        String v = cloudPref("saf_last_sync");
+        try { return v == null ? 0 : Long.parseLong(v); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
+    private List<Sub> parseCloudBackup(String envelope) {
+        String data = Cloud.unwrap(envelope);
+        return data == null ? null : Sub.fromJson(data);
+    }
+
+    private void showRestoreChoice(List<Sub> imported, String doneMessage) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Restaurar " + imported.size()
+                + " assinatura(s)?", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("Você pode juntar com as atuais ou substituir "
+                + "tudo pelo backup.", 15, MUTED, false));
+        gap(shell, 20);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button join = button("Juntar com as atuais", ACCENT, Color.WHITE);
+        join.setLayoutParams(matchWrap());
+        join.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            for (Sub sub : imported) {
+                sub.id = store.nextId();
+                subs.add(sub);
+            }
+            persist();
+            toast(doneMessage);
+            showMain();
+        });
+        shell.addView(join);
+        gap(shell, 10);
+        LinearLayout actions = row();
+        Button replace = button("Substituir tudo", SURFACE2, RED);
+        replace.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            subs = new ArrayList<>(imported);
+            persist();
+            toast(doneMessage);
+            showMain();
+        });
+        actions.addView(replace, weight(1));
+        actions.addView(spacerView());
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setOnClickListener(v -> dismissAnimated(holder[0]));
+        actions.addView(back, weight(1));
+        shell.addView(actions);
+        holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    // arquivo na nuvem pelo seletor do sistema (Drive/OneDrive/Dropbox)
+
+    private void chooseCloudFile() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, Cloud.FILE_NAME);
+        startActivityForResult(intent, REQ_CLOUD_FILE);
+    }
+
+    /** Aparelho novo: aponta para o arquivo que ja existe na nuvem. */
+    private void openCloudFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQ_CLOUD_OPEN);
+    }
+
+    private boolean writeCloudFile(Uri uri, String envelope) {
+        try (OutputStream out = getContentResolver()
+                .openOutputStream(uri, "wt")) {
+            if (out == null) return false;
+            out.write(envelope.getBytes(StandardCharsets.UTF_8));
+            cloudPut("saf_last_sync",
+                    String.valueOf(System.currentTimeMillis()));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void restoreFromCloudFile() {
+        String raw = cloudPref("saf_uri");
+        if (raw == null) return;
+        Uri uri = Uri.parse(raw);
+        new Thread(() -> {
+            String content = readAll(uri);
+            List<Sub> remote = content == null
+                    ? null : parseCloudBackup(content);
+            runOnUiThread(() -> {
+                if (remote == null) {
+                    toast("Não consegui ler o backup desse arquivo. "
+                            + "Ele ainda existe na nuvem?");
+                    return;
+                }
+                showRestoreChoice(remote,
+                        "Backup restaurado do arquivo na nuvem.");
+            });
+        }).start();
+    }
+
+    /** Salva sozinho depois de alterar, com uma pequena espera. */
+    private void scheduleAutoSync() {
+        if (!cloudAuto()) return;
+        if (cloudPref("saf_uri") == null) return;
+        if (autoSyncRunnable != null)
+            autoSyncHandler.removeCallbacks(autoSyncRunnable);
+        autoSyncRunnable = () -> {
+            String envelope = cloudEnvelope();
+            new Thread(() -> {
+                String raw = cloudPref("saf_uri");
+                if (raw != null) writeCloudFile(Uri.parse(raw), envelope);
+            }).start();
+        };
+        autoSyncHandler.postDelayed(autoSyncRunnable, 3000);
+    }
+
+    // ------------------------------------------------------------ backup: arquivos
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        // Leitura e analise fora da thread principal: extrato, backup ou
+        // foto grandes travariam a tela (ANR) se lidos na UI.
+        new Thread(() -> {
+            if (requestCode == REQ_ICON_PHOTO) {
+                String base64 = readImageBase64(uri);
+                runOnUiThread(() -> {
+                    if (base64 == null || pendingDraft == null) {
+                        toast("Não consegui ler essa imagem.");
+                        return;
+                    }
+                    pendingDraft.iconKind = IconView.KIND_PHOTO;
+                    pendingDraft.iconPhoto = base64;
+                    Sub draft = pendingDraft;
+                    Sub existing = pendingExisting;
+                    pendingDraft = null;
+                    pendingExisting = null;
+                    scrollToIcons = true;
+                    showFormDraft(draft, existing);
+                });
+            } else if (requestCode == REQ_STATEMENT) {
+                String content = readAll(uri);
+                List<Detect.Txn> txns = Detect.parseStatement(content);
+                List<Detect.Suggestion> found = txns.isEmpty()
+                        ? new ArrayList<>()
+                        : Detect.findRecurring(txns, Sub.today());
+                runOnUiThread(() -> {
+                    if (txns.isEmpty()) {
+                        toast("Não consegui ler transações desse arquivo. "
+                                + "Use um extrato OFX ou CSV do seu banco.");
+                        return;
+                    }
+                    found.removeIf(sg -> Detect.alreadyTracked(sg, subs));
+                    showSuggestions(found);
+                });
+            } else if (requestCode == REQ_CLOUD_FILE) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) {
+                    // alguns provedores nao dao permissao persistente
+                }
+                cloudPut("saf_uri", uri.toString());
+                boolean ok = writeCloudFile(uri, cloudEnvelope());
+                runOnUiThread(() -> {
+                    toast(ok ? "Backup salvo no local escolhido. "
+                                    + "Ele se atualiza sozinho."
+                            : "Não consegui gravar nesse local.");
+                    tab = 1;
+                    showMain();
+                });
+            } else if (requestCode == REQ_CLOUD_OPEN) {
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) {
+                    // alguns provedores nao dao permissao persistente
+                }
+                String content = readAll(uri);
+                List<Sub> remote = content == null
+                        ? null : parseCloudBackup(content);
+                runOnUiThread(() -> {
+                    if (remote == null) {
+                        toast("Esse arquivo não é um backup do Renova.");
+                        return;
+                    }
+                    cloudPut("saf_uri", uri.toString());
+                    tab = 1;
+                    showRestoreChoice(remote,
+                            "Backup restaurado do arquivo na nuvem. "
+                                    + "Ele continua se atualizando aqui.");
+                });
+            } else if (requestCode == REQ_EXPORT) {
+                boolean ok;
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(Sub.toJson(subs).getBytes(StandardCharsets.UTF_8));
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                }
+                boolean done = ok;
+                runOnUiThread(() -> toast(done
+                        ? "Backup exportado com " + subs.size() + " assinatura(s)."
+                        : "Não consegui exportar o backup."));
+            } else if (requestCode == REQ_IMPORT) {
+                String json = readAll(uri);
+                List<Sub> imported = json == null ? null : Sub.fromJson(json);
+                runOnUiThread(() -> {
+                    if (imported == null) {
+                        toast("Esse arquivo não é um backup do Renova.");
+                        return;
+                    }
+                    LinearLayout shell = dialogShell();
+                    shell.addView(text("Importar " + imported.size()
+                            + " assinatura(s)?", 20, TEXT, true));
+                    gap(shell, 8);
+                    shell.addView(text("Você pode juntar com as atuais "
+                            + "ou substituir tudo.", 15, MUTED, false));
+                    gap(shell, 20);
+                    final AlertDialog[] holder = new AlertDialog[1];
+                    Button join = button("Juntar com as atuais", ACCENT, Color.WHITE);
+                    join.setLayoutParams(matchWrap());
+                    join.setOnClickListener(v -> {
+                        dismissAnimated(holder[0]);
+                        for (Sub sub : imported) {
+                            sub.id = store.nextId();
+                            subs.add(sub);
+                        }
+                        persist();
+                        toast("Backup importado e juntado.");
+                        showMain();
+                    });
+                    shell.addView(join);
+                    gap(shell, 10);
+                    LinearLayout actions = row();
+                    Button replace = button("Substituir tudo", SURFACE2, RED);
+                    replace.setOnClickListener(v -> {
+                        dismissAnimated(holder[0]);
+                        subs = new ArrayList<>(imported);
+                        persist();
+                        toast("Backup importado.");
+                        showMain();
+                    });
+                    actions.addView(replace, weight(1));
+                    View spacer = new View(this);
+                    spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+                    actions.addView(spacer);
+                    Button back = button("Voltar", SURFACE2, TEXT);
+                    back.setOnClickListener(v -> dismissAnimated(holder[0]));
+                    actions.addView(back, weight(1));
+                    shell.addView(actions);
+                    holder[0] = styledDialog(shell);
+                    holder[0].show();
+                });
+            }
+        }).start();
+    }
+
+    private String readImageBase64(Uri uri) {
+        try {
+            // Orientacao EXIF: foto de galeria costuma vir deitada nos
+            // pixels e "em pe" so no EXIF; sem isso o icone sai de lado.
+            int orientation = android.media.ExifInterface.ORIENTATION_NORMAL;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in != null) {
+                    orientation = new android.media.ExifInterface(in)
+                            .getAttributeInt(
+                                    android.media.ExifInterface.TAG_ORIENTATION,
+                                    android.media.ExifInterface.ORIENTATION_NORMAL);
+                }
+            } catch (Exception ignored) {
+                // imagem sem EXIF (PNG, captura de tela): segue normal
+            }
+
+            // Decodifica ja reduzida: foto de camera tem dezenas de MP e
+            // decodificar inteira estoura a memoria do app.
+            android.graphics.BitmapFactory.Options bounds =
+                    new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (Math.min(bounds.outWidth, bounds.outHeight) / (sample * 2)
+                    >= 256) {
+                sample *= 2;
+            }
+            android.graphics.BitmapFactory.Options opts =
+                    new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            android.graphics.Bitmap bmp;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                bmp = android.graphics.BitmapFactory.decodeStream(in, null, opts);
+            }
+            if (bmp == null) return null;
+
+            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            switch (orientation) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90:
+                    matrix.postRotate(90); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180:
+                    matrix.postRotate(180); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270:
+                    matrix.postRotate(270); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                    matrix.postScale(-1, 1); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                    matrix.postScale(1, -1); break;
+                default:
+                    break;
+            }
+            if (!matrix.isIdentity()) {
+                bmp = android.graphics.Bitmap.createBitmap(
+                        bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), matrix, true);
+            }
+
+            int side = Math.min(bmp.getWidth(), bmp.getHeight());
+            android.graphics.Bitmap square = android.graphics.Bitmap.createBitmap(
+                    bmp, (bmp.getWidth() - side) / 2,
+                    (bmp.getHeight() - side) / 2, side, side);
+            android.graphics.Bitmap small = android.graphics.Bitmap
+                    .createScaledBitmap(square, 256, 256, true);
+            java.io.ByteArrayOutputStream out =
+                    new java.io.ByteArrayOutputStream();
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out);
+            return android.util.Base64.encodeToString(
+                    out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    private String readAll(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             BufferedReader reader = new BufferedReader(
+                     new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+                if (sb.length() > 8_000_000) return null; // arquivo grande demais
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

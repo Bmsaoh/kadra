@@ -1,0 +1,22 @@
+name: Sugerir uma melhoria
+description: Uma ideia para o Renova ficar melhor
+title: "[Ideia] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema isso resolve?
+      description: Conte a situação em que você sentiu falta disso.
+    validations:
+      required: true
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Como você imagina que funcionaria?
+      description: >-
+        Descreva a ideia. Lembre que o Renova é offline, sem conta bancária
+        conectada e sem serviços pagos — ideias dentro disso têm muito mais
+        chance de entrar.
+    validations:
+      required: true

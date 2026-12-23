@@ -1,0 +1,208 @@
+import com.bmsao.renova.Sub;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Testes da logica do Renova, rodando na JVM (sem emulador).
+ * Simula o uso real: cadastrar, filtrar, buscar, ordenar, marcar como
+ * paga, pausar/cancelar, totais, lembrete e backup exportar/importar.
+ * Rodar: javac -d /tmp/renova-test src/com/bmsao/renova/Sub.java tests/SubTest.java
+ *        java -cp /tmp/renova-test SubTest
+ */
+public class SubTest {
+    static int passed = 0, failed = 0;
+
+    static void check(String name, boolean cond) {
+        if (cond) { passed++; }
+        else { failed++; System.out.println("FALHOU: " + name); }
+    }
+
+    static void eq(String name, Object a, Object b) {
+        check(name + " [" + a + " vs " + b + "]",
+                a == null ? b == null : a.equals(b));
+    }
+
+    static Sub make(long id, String name, long cents, int cycle,
+                    int y, int m, int d, String cat, int status) {
+        Sub s = new Sub();
+        s.id = id; s.name = name; s.priceCents = cents; s.cycle = cycle;
+        s.nextChargeDay = Sub.epochDay(y, m, d);
+        s.anchorDay = d; s.category = cat; s.status = status;
+        return s;
+    }
+
+    public static void main(String[] args) {
+        // ---------- datas: confere contra java.time em 40 anos ----------
+        boolean datesOk = true;
+        for (long day = Sub.epochDay(1995, 1, 1); day < Sub.epochDay(2035, 12, 31); day += 37) {
+            LocalDate ld = LocalDate.ofEpochDay(day);
+            int[] p = Sub.ymd(day);
+            if (p[0] != ld.getYear() || p[1] != ld.getMonthValue()
+                    || p[2] != ld.getDayOfMonth()
+                    || Sub.epochDay(p[0], p[1], p[2]) != day) datesOk = false;
+        }
+        check("epochDay/ymd batem com java.time", datesOk);
+        eq("rotulo de data", Sub.dateLabel(Sub.epochDay(2027, 3, 12)), "12 de mar de 2027");
+
+        // ---------- avanco de ciclo ----------
+        eq("semanal +7", Sub.advance(Sub.epochDay(2026, 12, 21), Sub.WEEKLY, 21),
+                Sub.epochDay(2026, 12, 28));
+        eq("mensal vira o ano", Sub.advance(Sub.epochDay(2026, 12, 15), Sub.MONTHLY, 15),
+                Sub.epochDay(2027, 1, 15));
+        eq("31/jan -> 28/fev", Sub.advance(Sub.epochDay(2027, 1, 31), Sub.MONTHLY, 31),
+                Sub.epochDay(2027, 2, 28));
+        eq("28/fev volta pra 31/mar (anchor)", Sub.advance(Sub.epochDay(2027, 2, 28), Sub.MONTHLY, 31),
+                Sub.epochDay(2027, 3, 31));
+        eq("ano bissexto 31/jan -> 29/fev", Sub.advance(Sub.epochDay(2028, 1, 31), Sub.MONTHLY, 31),
+                Sub.epochDay(2028, 2, 29));
+        eq("trimestral", Sub.advance(Sub.epochDay(2026, 11, 30), Sub.QUARTERLY, 30),
+                Sub.epochDay(2027, 2, 28));
+        eq("semestral", Sub.advance(Sub.epochDay(2026, 8, 31), Sub.SEMIANNUAL, 31),
+                Sub.epochDay(2027, 2, 28));
+        eq("anual 29/fev -> 28/fev", Sub.advance(Sub.epochDay(2028, 2, 29), Sub.YEARLY, 29),
+                Sub.epochDay(2029, 2, 28));
+
+        // ---------- dinheiro: leitura e formato ----------
+        eq("parse 29,90", Sub.parseMoney("29,90"), 2990L);
+        eq("parse 29.90", Sub.parseMoney("29.90"), 2990L);
+        eq("parse 1.234,56", Sub.parseMoney("1.234,56"), 123456L);
+        eq("parse R$ 15", Sub.parseMoney("R$ 15"), 1500L);
+        eq("parse 0", Sub.parseMoney("0"), 0L);
+        eq("parse vazio invalido", Sub.parseMoney(""), -1L);
+        eq("parse texto invalido", Sub.parseMoney("abc"), -1L);
+        eq("parse negativo invalido", Sub.parseMoney("-5"), -1L);
+        eq("formata 123456", Sub.money(123456), "R$ 1.234,56");
+        eq("formata 5 centavos", Sub.money(5), "R$ 0,05");
+        eq("formata milhao", Sub.money(123456789), "R$ 1.234.567,89");
+
+        // ---------- cenario de uso real ----------
+        long today = Sub.epochDay(2026, 12, 21);
+        List<Sub> subs = new ArrayList<>(Arrays.asList(
+                make(1, "Netflix", 4490, Sub.MONTHLY, 2026, 12, 25, "Streaming", Sub.ACTIVE),
+                make(2, "Spotify", 2190, Sub.MONTHLY, 2026, 12, 21, "Música", Sub.ACTIVE),
+                make(3, "Game Pass", 5999, Sub.MONTHLY, 2026, 12, 18, "Jogos", Sub.ACTIVE),
+                make(4, "Dominio do site", 4000, Sub.YEARLY, 2027, 6, 10, "Nuvem e apps", Sub.ACTIVE),
+                make(5, "Academia", 9900, Sub.MONTHLY, 2026, 12, 28, "Saúde", Sub.PAUSED),
+                make(6, "Revista antiga", 3000, Sub.MONTHLY, 2026, 12, 22, "Outros", Sub.CANCELLED)));
+
+        // total mensal so das ativas: 4490+2190+5999+4000/12 = 13012,33
+        check("total mensal das ativas",
+                Math.abs(Sub.totalMonthlyCents(subs, Sub.ACTIVE) - 13012.33) < 0.01);
+        check("economia das canceladas",
+                Math.abs(Sub.totalMonthlyCents(subs, Sub.CANCELLED) - 3000) < 0.01);
+        // proximos 30 dias: Netflix+Spotify+Game Pass (vencida entra), sem pausada/cancelada
+        eq("vencendo em 30 dias", Sub.dueWithinCents(subs, today, 30), 4490L + 2190 + 5999);
+        eq("proxima cobranca e a vencida", Sub.nextDue(subs, today).name, "Game Pass");
+
+        // rotulos de vencimento
+        eq("vence hoje", Sub.dueLabel(0), "vence hoje");
+        eq("vence amanha", Sub.dueLabel(1), "vence amanhã");
+        eq("em 4 dias", Sub.dueLabel(4), "em 4 dias");
+        eq("vencida ha 3", Sub.dueLabel(-3), "vencida há 3 dias");
+
+        // lembrete 3 dias antes
+        Sub netflix = subs.get(0);
+        netflix.reminderDays = 3;
+        eq("dia do lembrete", netflix.reminderDay(), Sub.epochDay(2026, 12, 22));
+
+        // ---------- busca, filtro, ordenacao ----------
+        eq("busca por nome", Sub.filterSort(subs, "net", -1, Sub.SORT_DUE).size(), 1);
+        eq("busca por categoria", Sub.filterSort(subs, "streaming", -1, Sub.SORT_DUE).size(), 1);
+        eq("filtro ativas", Sub.filterSort(subs, "", Sub.ACTIVE, Sub.SORT_DUE).size(), 4);
+        eq("filtro pausadas", Sub.filterSort(subs, "", Sub.PAUSED, Sub.SORT_DUE).size(), 1);
+        eq("busca sem resultado", Sub.filterSort(subs, "xyz", -1, Sub.SORT_DUE).size(), 0);
+        List<Sub> byDue = Sub.filterSort(subs, "", Sub.ACTIVE, Sub.SORT_DUE);
+        eq("ordenado por vencimento: 1o", byDue.get(0).name, "Game Pass");
+        eq("ordenado por vencimento: ultimo", byDue.get(3).name, "Dominio do site");
+        List<Sub> byPrice = Sub.filterSort(subs, "", Sub.ACTIVE, Sub.SORT_PRICE);
+        eq("ordenado por valor mensal: 1o", byPrice.get(0).name, "Game Pass");
+        eq("ordenado por valor mensal: ultimo (anual pesa pouco)",
+                byPrice.get(3).name, "Dominio do site");
+        List<Sub> byName = Sub.filterSort(subs, "", -1, Sub.SORT_NAME);
+        eq("ordenado por nome: 1o", byName.get(0).name, "Academia");
+
+        // ---------- marcar como paga ----------
+        Sub gp = subs.get(2);
+        gp.markPaid(today);
+        eq("paga avanca um ciclo", gp.nextChargeDay, Sub.epochDay(2027, 1, 18));
+        eq("conta pagamentos", gp.paymentsCount, 1);
+        eq("soma total pago", gp.totalPaidCents, 5999L);
+        eq("registra ultimo pagamento", gp.lastPaidDay, today);
+
+        Sub trial = make(7, "Teste gratis", 1990, Sub.MONTHLY, 2026, 12, 28, "Streaming", Sub.ACTIVE);
+        trial.trial = true;
+        trial.markPaid(today);
+        check("pagar encerra o teste gratis", !trial.trial);
+
+        // ---------- equivalencia mensal de cada ciclo ----------
+        check("semanal -> mensal", Math.abs(
+                make(8, "S", 1000, Sub.WEEKLY, 2027, 1, 1, "Outros", Sub.ACTIVE)
+                        .monthlyCents() - 1000 * 52.0 / 12) < 0.01);
+        check("trimestral -> mensal", Math.abs(
+                make(9, "T", 9000, Sub.QUARTERLY, 2027, 1, 1, "Outros", Sub.ACTIVE)
+                        .monthlyCents() - 3000) < 0.01);
+        check("semestral -> mensal", Math.abs(
+                make(10, "Se", 12000, Sub.SEMIANNUAL, 2027, 1, 1, "Outros", Sub.ACTIVE)
+                        .monthlyCents() - 2000) < 0.01);
+
+        // ---------- backup: exportar e importar ----------
+        subs.get(0).notes = "Plano \"familia\" \\ dividido\nsegunda linha çãõ";
+        subs.get(0).payment = "Pix";
+        subs.get(0).iconKind = 2;
+        subs.get(0).iconPreset = 5;
+        subs.get(0).iconPhoto = "aGVsbG8rd29ybGQ=";
+        String json = Sub.toJson(subs);
+        List<Sub> back = Sub.fromJson(json);
+        check("backup importa", back != null && back.size() == subs.size());
+        eq("backup mantem nome", back.get(0).name, "Netflix");
+        eq("backup mantem notas com aspas/quebra/acento",
+                back.get(0).notes, subs.get(0).notes);
+        eq("backup mantem valor", back.get(0).priceCents, 4490L);
+        eq("backup mantem pagamento", back.get(0).payment, "Pix");
+        eq("backup mantem tipo de icone", back.get(0).iconKind, 2);
+        eq("backup mantem simbolo pre-definido", back.get(0).iconPreset, 5);
+        eq("backup mantem foto do icone", back.get(0).iconPhoto,
+                "aGVsbG8rd29ybGQ=");
+        eq("backup mantem status", back.get(4).status, Sub.PAUSED);
+        eq("backup mantem historico", back.get(2).paymentsCount, 1);
+        eq("backup mantem vencimento", back.get(3).nextChargeDay,
+                Sub.epochDay(2027, 6, 10));
+        check("arquivo invalido retorna null", Sub.fromJson("isso nao e json") == null);
+        check("json vazio retorna null", Sub.fromJson("") == null);
+        List<Sub> empty = Sub.fromJson(Sub.toJson(new ArrayList<>()));
+        check("backup vazio importa vazio", empty != null && empty.isEmpty());
+
+        // importar juntando: ids novos nao colidem (simula o botao Juntar)
+        long nextId = 100;
+        List<Sub> merged = new ArrayList<>(subs);
+        for (Sub s : back) { s.id = nextId++; merged.add(s); }
+        boolean idsUnique = true;
+        for (int i = 0; i < merged.size(); i++)
+            for (int j = i + 1; j < merged.size(); j++)
+                if (merged.get(i).id == merged.get(j).id) idsUnique = false;
+        check("juntar backup nao duplica ids", idsUnique);
+
+        // copia (duplicar) e independente
+        Sub copy = netflix.copy();
+        copy.name = "Outra";
+        eq("copia nao altera original", netflix.name, "Netflix");
+
+        // ---------- widget da tela inicial ----------
+        String[] w = Sub.widgetLines(subs, today);
+        eq("widget titulo = proxima cobranca", w[0], "Spotify · R$ 21,90");
+        check("widget detalhe vence hoje", w[1].contains("Cobrança hoje"));
+        check("widget rodape total mensal", w[2].startsWith("Total por mês: R$"));
+        String[] wEmpty = Sub.widgetLines(new ArrayList<>(), today);
+        eq("widget vazio", wEmpty[0], "Nenhuma assinatura ativa");
+        List<Sub> onlyPaused = new ArrayList<>(Arrays.asList(
+                make(20, "Pausada", 1000, Sub.MONTHLY, 2026, 12, 22, "Outros", Sub.PAUSED)));
+        eq("widget ignora pausadas", Sub.widgetLines(onlyPaused, today)[0],
+                "Nenhuma assinatura ativa");
+
+        System.out.println(passed + " testes passaram, " + failed + " falharam");
+        if (failed > 0) System.exit(1);
+    }
+}

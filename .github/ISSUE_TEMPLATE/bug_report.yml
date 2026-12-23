@@ -1,0 +1,44 @@
+name: Relatar um bug
+description: Algo não funcionou como esperado no Renova
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o que você esperava que acontecesse.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      description: Passo a passo até o problema aparecer.
+      placeholder: |
+        1. Abri o app
+        2. Toquei em...
+        3. Aconteceu...
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do Renova
+      description: "Ex.: v1.6.0 (aparece na página da release de onde você baixou)"
+    validations:
+      required: true
+  - type: input
+    id: aparelho
+    attributes:
+      label: Aparelho e Android
+      description: "Ex.: Galaxy A54, Android 14"
+    validations:
+      required: true
+  - type: textarea
+    id: deteccao
+    attributes:
+      label: Se for cobrança não detectada
+      description: >-
+        Nome do app do banco e o texto da notificação (ou um trecho do
+        extrato). Remova valores ou dados que você não queira expor.

@@ -1,0 +1,538 @@
+package com.bmsao.renova;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Modelo e logica pura do Renova (sem Android), para poder testar tudo
+ * na JVM: ciclos de cobranca, vencimentos, totais e backup em JSON.
+ *
+ * Datas sao guardadas como "dias desde 1970-01-01" (epoch day) para nao
+ * depender de fuso horario. Valores em centavos (long).
+ */
+public class Sub {
+
+    // ciclos
+    public static final int WEEKLY = 0;
+    public static final int MONTHLY = 1;
+    public static final int QUARTERLY = 2;
+    public static final int SEMIANNUAL = 3;
+    public static final int YEARLY = 4;
+    public static final String[] CYCLE_NAMES = {
+            "Semanal", "Mensal", "Trimestral", "Semestral", "Anual"};
+    public static final String[] CYCLE_SUFFIX = {
+            "/semana", "/mês", "/trimestre", "/semestre", "/ano"};
+
+    // status
+    public static final int ACTIVE = 0;
+    public static final int PAUSED = 1;
+    public static final int CANCELLED = 2;
+    public static final String[] STATUS_NAMES = {"Ativa", "Pausada", "Cancelada"};
+
+    public static final String[] CATEGORIES = {
+            "Streaming", "Música", "Jogos", "Produtividade",
+            "Nuvem e apps", "Saúde", "Educação", "Outros"};
+    public static final String[] PAYMENTS = {
+            "Cartão de crédito", "Pix", "Boleto", "Google Play",
+            "Débito automático", "Outro"};
+
+    public long id;
+    public String name = "";
+    public long priceCents;
+    public int cycle = MONTHLY;
+    public long nextChargeDay;      // epoch day da proxima cobranca
+    public int anchorDay = 1;       // dia do mes original (ex.: 31)
+    public String category = "Outros";
+    public String payment = "Cartão de crédito";
+    public int status = ACTIVE;
+    public int reminderDays = 3;    // avisar X dias antes (0 = no dia)
+    public boolean trial;           // periodo de teste gratis ate nextChargeDay
+    public String notes = "";
+    public int colorIndex;
+    public int iconKind;            // 0 letra, 1 pre-definido, 2 foto
+    public int iconPreset;          // indice do simbolo pre-definido
+    public String iconPhoto = "";   // foto personalizada em base64 (JPEG)
+    public int paymentsCount;
+    public long totalPaidCents;
+    public long lastPaidDay = -1;
+
+    public Sub copy() {
+        Sub s = new Sub();
+        s.id = id; s.name = name; s.priceCents = priceCents; s.cycle = cycle;
+        s.nextChargeDay = nextChargeDay; s.anchorDay = anchorDay;
+        s.category = category; s.payment = payment; s.status = status;
+        s.reminderDays = reminderDays; s.trial = trial; s.notes = notes;
+        s.colorIndex = colorIndex; s.iconKind = iconKind;
+        s.iconPreset = iconPreset; s.iconPhoto = iconPhoto;
+        s.paymentsCount = paymentsCount;
+        s.totalPaidCents = totalPaidCents; s.lastPaidDay = lastPaidDay;
+        return s;
+    }
+
+    // ------------------------------------------------------------ datas
+
+    /** Epoch day de hoje no fuso local. */
+    public static long today() {
+        Calendar c = Calendar.getInstance();
+        return epochDay(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
+                c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    public static long epochDay(int year, int month1to12, int day) {
+        // Algoritmo civil -> dias (Howard Hinnant), sem fuso.
+        int y = month1to12 <= 2 ? year - 1 : year;
+        int era = (y >= 0 ? y : y - 399) / 400;
+        int yoe = y - era * 400;
+        int mp = (month1to12 + 9) % 12;
+        int doy = (153 * mp + 2) / 5 + day - 1;
+        int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097L + doe - 719468L;
+    }
+
+    /** {ano, mes 1-12, dia} a partir do epoch day. */
+    public static int[] ymd(long epochDay) {
+        long z = epochDay + 719468;
+        long era = (z >= 0 ? z : z - 146096) / 146097;
+        long doe = z - era * 146097;
+        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        long y = yoe + era * 400;
+        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        long mp = (5 * doy + 2) / 153;
+        long d = doy - (153 * mp + 2) / 5 + 1;
+        long m = mp < 10 ? mp + 3 : mp - 9;
+        if (m <= 2) y++;
+        return new int[]{(int) y, (int) m, (int) d};
+    }
+
+    public static int daysInMonth(int year, int month1to12) {
+        switch (month1to12) {
+            case 2:
+                boolean leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+                return leap ? 29 : 28;
+            case 4: case 6: case 9: case 11:
+                return 30;
+            default:
+                return 31;
+        }
+    }
+
+    /**
+     * Avanca uma data por um ciclo. Para ciclos mensais usa o anchorDay,
+     * entao 31/jan -> 28/fev -> 31/mar (volta ao dia original).
+     */
+    public static long advance(long day, int cycle, int anchorDay) {
+        if (cycle == WEEKLY) return day + 7;
+        int months = cycle == MONTHLY ? 1
+                : cycle == QUARTERLY ? 3
+                : cycle == SEMIANNUAL ? 6 : 12;
+        int[] p = ymd(day);
+        int total = (p[0] * 12 + (p[1] - 1)) + months;
+        int y = total / 12;
+        int m = total % 12 + 1;
+        int d = Math.min(Math.max(anchorDay, 1), daysInMonth(y, m));
+        return epochDay(y, m, d);
+    }
+
+    /** Dias ate a proxima cobranca (negativo = vencida). */
+    public long daysUntil(long today) {
+        return nextChargeDay - today;
+    }
+
+    /** Dia em que o lembrete deve disparar. */
+    public long reminderDay() {
+        return nextChargeDay - reminderDays;
+    }
+
+    /** Marca a cobranca atual como paga e avanca um ciclo. */
+    public void markPaid(long today) {
+        paymentsCount++;
+        totalPaidCents += priceCents;
+        lastPaidDay = today;
+        trial = false;
+        nextChargeDay = advance(nextChargeDay, cycle, anchorDay);
+    }
+
+    // ------------------------------------------------------------ valores
+
+    /** Quanto esta assinatura pesa por mes, em centavos. */
+    public double monthlyCents() {
+        switch (cycle) {
+            case WEEKLY: return priceCents * 52.0 / 12.0;
+            case QUARTERLY: return priceCents / 3.0;
+            case SEMIANNUAL: return priceCents / 6.0;
+            case YEARLY: return priceCents / 12.0;
+            default: return priceCents;
+        }
+    }
+
+    public static double totalMonthlyCents(List<Sub> subs, int status) {
+        double t = 0;
+        for (Sub s : subs) if (s.status == status) t += s.monthlyCents();
+        return t;
+    }
+
+    /** Soma das cobrancas ativas que vencem nos proximos N dias (inclui vencidas). */
+    public static long dueWithinCents(List<Sub> subs, long today, int days) {
+        long t = 0;
+        for (Sub s : subs) {
+            if (s.status != ACTIVE) continue;
+            long d = s.daysUntil(today);
+            if (d <= days) t += s.priceCents;
+        }
+        return t;
+    }
+
+    public static Sub nextDue(List<Sub> subs, long today) {
+        Sub best = null;
+        for (Sub s : subs) {
+            if (s.status != ACTIVE) continue;
+            if (best == null || s.nextChargeDay < best.nextChargeDay) best = s;
+        }
+        return best;
+    }
+
+    // ------------------------------------------------------------ ordenacao/filtro
+
+    public static final int SORT_DUE = 0;
+    public static final int SORT_PRICE = 1;
+    public static final int SORT_NAME = 2;
+    public static final String[] SORT_NAMES = {
+            "Próxima cobrança", "Maior valor", "Nome"};
+
+    public static List<Sub> filterSort(List<Sub> subs, String query,
+                                       int statusFilter, int sort) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<Sub> out = new ArrayList<>();
+        for (Sub s : subs) {
+            if (statusFilter >= 0 && s.status != statusFilter) continue;
+            if (!q.isEmpty()
+                    && !s.name.toLowerCase(Locale.ROOT).contains(q)
+                    && !s.category.toLowerCase(Locale.ROOT).contains(q)) continue;
+            out.add(s);
+        }
+        Comparator<Sub> cmp;
+        if (sort == SORT_PRICE) {
+            cmp = (a, b) -> Double.compare(b.monthlyCents(), a.monthlyCents());
+        } else if (sort == SORT_NAME) {
+            cmp = (a, b) -> a.name.compareToIgnoreCase(b.name);
+        } else {
+            cmp = (a, b) -> {
+                int c = Long.compare(a.nextChargeDay, b.nextChargeDay);
+                return c != 0 ? c : a.name.compareToIgnoreCase(b.name);
+            };
+        }
+        Collections.sort(out, cmp);
+        return out;
+    }
+
+    // ------------------------------------------------------------ formatacao
+
+    /** 123456 -> "R$ 1.234,56" */
+    public static String money(long cents) {
+        boolean neg = cents < 0;
+        long abs = Math.abs(cents);
+        long reais = abs / 100;
+        long cent = abs % 100;
+        String r = Long.toString(reais);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < r.length(); i++) {
+            if (i > 0 && (r.length() - i) % 3 == 0) sb.append('.');
+            sb.append(r.charAt(i));
+        }
+        return (neg ? "-" : "") + "R$ " + sb + ","
+                + (cent < 10 ? "0" : "") + cent;
+    }
+
+    public static String moneyRounded(double cents) {
+        return money(Math.round(cents));
+    }
+
+    /**
+     * Le um valor digitado: "29,90", "29.90", "1.234,56", "R$ 15" -> centavos.
+     * Retorna -1 se invalido.
+     */
+    public static long parseMoney(String input) {
+        if (input == null) return -1;
+        String s = input.trim().replace("R$", "").replace(" ", "");
+        if (s.isEmpty()) return -1;
+        try {
+            if (s.contains(",") && s.contains(".")) {
+                s = s.replace(".", "").replace(',', '.');
+            } else if (s.contains(",")) {
+                s = s.replace(',', '.');
+            }
+            double v = Double.parseDouble(s);
+            if (v < 0 || Double.isNaN(v) || Double.isInfinite(v)) return -1;
+            return Math.round(v * 100);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** "12 de mar de 2027" */
+    public static String dateLabel(long day) {
+        String[] months = {"jan", "fev", "mar", "abr", "mai", "jun",
+                "jul", "ago", "set", "out", "nov", "dez"};
+        int[] p = ymd(day);
+        return p[2] + " de " + months[p[1] - 1] + " de " + p[0];
+    }
+
+    /** Texto de vencimento: "hoje", "amanha", "em 5 dias", "vencida ha 2 dias". */
+    public static String dueLabel(long daysUntil) {
+        if (daysUntil == 0) return "vence hoje";
+        if (daysUntil == 1) return "vence amanhã";
+        if (daysUntil > 1) return "em " + daysUntil + " dias";
+        if (daysUntil == -1) return "vencida há 1 dia";
+        return "vencida há " + (-daysUntil) + " dias";
+    }
+
+    /**
+     * Textos do widget da tela inicial: {titulo, detalhe, rodape}.
+     * Mostra a proxima cobranca ativa e o total por mes.
+     */
+    public static String[] widgetLines(List<Sub> subs, long today) {
+        Sub next = nextDue(subs, today);
+        if (next == null) {
+            return new String[]{"Nenhuma assinatura ativa",
+                    "Toque para cadastrar a primeira", "Renova"};
+        }
+        long d = next.daysUntil(today);
+        String when = d < 0 ? dueLabel(d)
+                : dueLabel(d).replace("vence ", "");
+        String title = next.name + " · " + money(next.priceCents);
+        String detail = (next.trial ? "Teste acaba " : "Cobrança ")
+                + when + " · " + dateLabel(next.nextChargeDay);
+        String footer = "Total por mês: "
+                + moneyRounded(totalMonthlyCents(subs, ACTIVE));
+        return new String[]{title, detail, footer};
+    }
+
+    // ------------------------------------------------------------ JSON (backup)
+
+    public static String toJson(List<Sub> subs) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"app\":\"renova\",\"version\":1,\"subs\":[");
+        for (int i = 0; i < subs.size(); i++) {
+            Sub s = subs.get(i);
+            if (i > 0) sb.append(',');
+            sb.append('{');
+            num(sb, "id", s.id, true);
+            str(sb, "name", s.name);
+            num(sb, "priceCents", s.priceCents, false);
+            num(sb, "cycle", s.cycle, false);
+            num(sb, "nextChargeDay", s.nextChargeDay, false);
+            num(sb, "anchorDay", s.anchorDay, false);
+            str(sb, "category", s.category);
+            str(sb, "payment", s.payment);
+            num(sb, "status", s.status, false);
+            num(sb, "reminderDays", s.reminderDays, false);
+            sb.append(",\"trial\":").append(s.trial);
+            str(sb, "notes", s.notes);
+            num(sb, "colorIndex", s.colorIndex, false);
+            num(sb, "iconKind", s.iconKind, false);
+            num(sb, "iconPreset", s.iconPreset, false);
+            str(sb, "iconPhoto", s.iconPhoto);
+            num(sb, "paymentsCount", s.paymentsCount, false);
+            num(sb, "totalPaidCents", s.totalPaidCents, false);
+            num(sb, "lastPaidDay", s.lastPaidDay, false);
+            sb.append('}');
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    private static void num(StringBuilder sb, String key, long v, boolean first) {
+        if (!first) sb.append(',');
+        sb.append('"').append(key).append("\":").append(v);
+    }
+
+    private static void str(StringBuilder sb, String key, String v) {
+        sb.append(",\"").append(key).append("\":\"").append(escape(v)).append('"');
+    }
+
+    private static String escape(String v) {
+        if (v == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    else sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Le o JSON gerado por toJson. Retorna null se o formato nao bater. */
+    public static List<Sub> fromJson(String json) {
+        if (json == null) return null;
+        try {
+            Parser p = new Parser(json);
+            List<Sub> out = new ArrayList<>();
+            p.expect('{');
+            while (true) {
+                String key = p.string();
+                p.expect(':');
+                if (key.equals("subs")) {
+                    p.expect('[');
+                    if (!p.tryConsume(']')) {
+                        while (true) {
+                            out.add(readSub(p));
+                            if (p.tryConsume(']')) break;
+                            p.expect(',');
+                        }
+                    }
+                } else {
+                    p.skipValue();
+                }
+                if (p.tryConsume('}')) break;
+                p.expect(',');
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Sub readSub(Parser p) {
+        Sub s = new Sub();
+        p.expect('{');
+        if (p.tryConsume('}')) return s;
+        while (true) {
+            String key = p.string();
+            p.expect(':');
+            switch (key) {
+                case "id": s.id = p.number(); break;
+                case "name": s.name = p.string(); break;
+                case "priceCents": s.priceCents = p.number(); break;
+                case "cycle": s.cycle = (int) p.number(); break;
+                case "nextChargeDay": s.nextChargeDay = p.number(); break;
+                case "anchorDay": s.anchorDay = (int) p.number(); break;
+                case "category": s.category = p.string(); break;
+                case "payment": s.payment = p.string(); break;
+                case "status": s.status = (int) p.number(); break;
+                case "reminderDays": s.reminderDays = (int) p.number(); break;
+                case "trial": s.trial = p.bool(); break;
+                case "notes": s.notes = p.string(); break;
+                case "colorIndex": s.colorIndex = (int) p.number(); break;
+                case "iconKind": s.iconKind = (int) p.number(); break;
+                case "iconPreset": s.iconPreset = (int) p.number(); break;
+                case "iconPhoto": s.iconPhoto = p.string(); break;
+                case "paymentsCount": s.paymentsCount = (int) p.number(); break;
+                case "totalPaidCents": s.totalPaidCents = p.number(); break;
+                case "lastPaidDay": s.lastPaidDay = p.number(); break;
+                default: p.skipValue(); break;
+            }
+            if (p.tryConsume('}')) break;
+            p.expect(',');
+        }
+        // saneia valores fora do intervalo
+        if (s.cycle < 0 || s.cycle > YEARLY) s.cycle = MONTHLY;
+        if (s.status < 0 || s.status > CANCELLED) s.status = ACTIVE;
+        if (s.anchorDay < 1 || s.anchorDay > 31) s.anchorDay = ymd(s.nextChargeDay)[2];
+        if (s.reminderDays < 0) s.reminderDays = 0;
+        if (s.name == null) s.name = "";
+        if (s.category == null) s.category = "Outros";
+        if (s.payment == null) s.payment = "Outro";
+        if (s.notes == null) s.notes = "";
+        return s;
+    }
+
+    /** Parser minimo para o formato acima (objetos planos). */
+    private static class Parser {
+        private final String s;
+        private int i;
+
+        Parser(String s) { this.s = s; }
+
+        private void ws() {
+            while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        }
+
+        void expect(char c) {
+            ws();
+            if (i >= s.length() || s.charAt(i) != c)
+                throw new IllegalArgumentException("esperava " + c + " em " + i);
+            i++;
+        }
+
+        boolean tryConsume(char c) {
+            ws();
+            if (i < s.length() && s.charAt(i) == c) { i++; return true; }
+            return false;
+        }
+
+        String string() {
+            ws();
+            if (i >= s.length() || s.charAt(i) != '"')
+                throw new IllegalArgumentException("esperava texto em " + i);
+            i++;
+            StringBuilder sb = new StringBuilder();
+            while (i < s.length()) {
+                char c = s.charAt(i++);
+                if (c == '"') return sb.toString();
+                if (c == '\\' && i < s.length()) {
+                    char e = s.charAt(i++);
+                    switch (e) {
+                        case 'n': sb.append('\n'); break;
+                        case 'r': sb.append('\r'); break;
+                        case 't': sb.append('\t'); break;
+                        case 'u':
+                            sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+                            i += 4;
+                            break;
+                        default: sb.append(e); break;
+                    }
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new IllegalArgumentException("texto sem fechar");
+        }
+
+        long number() {
+            ws();
+            int start = i;
+            if (i < s.length() && s.charAt(i) == '-') i++;
+            while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+            if (start == i) throw new IllegalArgumentException("esperava numero em " + i);
+            return Long.parseLong(s.substring(start, i));
+        }
+
+        boolean bool() {
+            ws();
+            if (s.startsWith("true", i)) { i += 4; return true; }
+            if (s.startsWith("false", i)) { i += 5; return false; }
+            throw new IllegalArgumentException("esperava true/false em " + i);
+        }
+
+        void skipValue() {
+            ws();
+            if (i >= s.length()) throw new IllegalArgumentException("fim inesperado");
+            char c = s.charAt(i);
+            if (c == '"') { string(); return; }
+            if (c == '{' || c == '[') {
+                char close = c == '{' ? '}' : ']';
+                i++;
+                if (tryConsume(close)) return;
+                while (true) {
+                    if (c == '{') { string(); expect(':'); }
+                    skipValue();
+                    if (tryConsume(close)) return;
+                    expect(',');
+                }
+            }
+            while (i < s.length() && ",}] \t\n\r".indexOf(s.charAt(i)) < 0) i++;
+        }
+    }
+}

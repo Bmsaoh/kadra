@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Perguntas frequentes
+    url: https://github.com/Bmsaoh/renova#perguntas-frequentes
+    about: Respostas rápidas sobre privacidade, automação e instalação
+  - name: Baixar o Renova
+    url: https://github.com/Bmsaoh/renova/releases/latest
+    about: APK da versão mais recente (Android 8.0+)

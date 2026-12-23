@@ -1,0 +1,85 @@
+# Changelog
+
+Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
+e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [1.8.1] — 2026-12-23
+
+### Alterado
+
+- Backup na nuvem simplificado: ficou só o arquivo na nuvem pelo
+  seletor do Android (Drive/OneDrive/Dropbox), com salvamento
+  automático e restauração apontando para o arquivo existente.
+  O login direto foi retirado da interface e a permissão de
+  internet, removida.
+
+## [1.8.0] — 2026-12-23
+
+### Adicionado
+
+- Backup na nuvem: login no Google Drive, OneDrive e Dropbox
+  (OAuth com PKCE, escopo só da pasta privada do app, tokens cifrados
+  no Android Keystore), salvamento automático ao alterar assinaturas
+  e restauração ao trocar de aparelho. O login direto precisa do ID
+  de cliente de cada serviço em `CloudConfig.java` (registro gratuito
+  do desenvolvedor, passo a passo no arquivo).
+- Arquivo na nuvem pelo seletor do Android (Drive/OneDrive/Dropbox),
+  sem login no app: o Renova mantém o backup atualizado no local
+  escolhido e restaura dele.
+
+### Alterado
+
+- O app passou a ter permissão de internet, usada só para o backup na
+  nuvem opcional. Sem conectar nada, continua tudo no aparelho.
+
+## [1.7.0] — 2026-12-23
+
+### Adicionado
+
+- Tour inicial animado em 4 passos para quem abre o app pela primeira
+  vez: o app pergunta antes se a pessoa quer fazer o tour, dá para
+  pular, voltar, arrastar entre os passos e rever depois na aba Resumo.
+  No fim, o tour já abre o cadastro da primeira assinatura.
+
+## [1.6.0] — 2026-12-21
+
+Primeira versão publicada nas
+[Releases](https://github.com/Bmsaoh/renova/releases/tag/v1.6.0), com APK
+para baixar e instalar (Android 8.0+).
+
+### Adicionado
+
+- Háptica de confirmação ao marcar como paga, salvar e excluir.
+- Respeito à configuração "remover animações" do Android.
+- Workflow de release no GitHub Actions: testes + compilação + publicação do
+  APK com um clique.
+
+### Alterado
+
+- Animações refinadas: a entrada em cascata e a contagem do total acontecem
+  só na abertura (ou quando o valor muda); trocar de aba usa um fade rápido;
+  diálogos fecham encolhendo suavemente.
+
+## Versões anteriores — dezembro de 2026
+
+- **1.5.x** — Animações fluidas em todo o app (cascata, contagem do total,
+  diálogos com pop, resposta ao toque, formulário deslizando), remoção do
+  cabeçalho superior e correções de uma auditoria de segurança/ANR (backup
+  automático desligado, leitura de arquivos em segundo plano).
+- **1.4.x** — Ícones personalizáveis por assinatura: letra inicial, 12
+  símbolos desenhados ou foto da galeria, com correção de rotação EXIF e
+  preservação do formulário ao voltar do seletor de foto.
+- **1.3.x** — Automação gratuita de cobranças: leitor de notificações
+  bancárias (incluindo Google Play e Pix Automático) e importação de extrato
+  OFX/CSV com detecção de recorrência. Diálogos refeitos no visual do app.
+- **1.2.0** — Redesign da interface na identidade violeta/menta do ícone:
+  total mensal em destaque, próxima cobrança em card próprio, busca e
+  filtros em pílulas, resumo em grade com barras por categoria.
+- **1.1.x** — Widget de tela inicial com próxima cobrança e total do mês;
+  ícone oficial (R facetado violeta/menta sobre branco).
+- **1.0.x** — Lançamento: cadastro completo de assinaturas com ciclos,
+  lembretes de vencimento, aba de resumo, backup JSON e funcionamento
+  totalmente offline, sem internet e sem servidor.
+
+[1.6.0]: https://github.com/Bmsaoh/renova/releases/tag/v1.6.0

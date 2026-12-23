@@ -1,0 +1,186 @@
+<div align="center">
+
+<img src="docs/banner-en.svg" alt="Renova — your subscriptions under control, without connecting a bank account" width="100%">
+
+[![Build](https://github.com/Bmsaoh/renova/actions/workflows/build.yml/badge.svg)](https://github.com/Bmsaoh/renova/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/Bmsaoh/renova?label=release&color=8B5CF6)](https://github.com/Bmsaoh/renova/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Bmsaoh/renova/total?label=downloads&color=34E6AA)](https://github.com/Bmsaoh/renova/releases)
+[![License](https://img.shields.io/github/license/Bmsaoh/renova?color=151A24)](LICENSE)
+
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
+![No internet](https://img.shields.io/badge/internet-not%20used-8B5CF6)
+![Tests](https://img.shields.io/badge/tests-99%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~93%20KB-151A24)
+
+**[Português](README.md) · [English](README.en.md)**
+
+[![Download APK](https://img.shields.io/badge/Download%20APK-Android%208.0%2B-8B5CF6?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Bmsaoh/renova/releases/latest)
+
+[Features](#features) · [Automation](#how-automation-works) ·
+[Privacy](#privacy) · [Install](#install) · [Build](#build) ·
+[Roadmap](#roadmap)
+
+</div>
+
+---
+
+An Android subscription manager: know how much you pay every month, when each
+charge is due, and get reminded beforehand — with free automatic charge
+detection, no server and no internet.
+
+<div align="center">
+<img src="docs/preview.svg" alt="Illustrative preview of Renova's Home, Summary and Automation screens" width="92%">
+<br>
+<sub>Illustrative interface preview with sample data. The app UI is in Portuguese.</sub>
+</div>
+
+## Why Renova?
+
+Subscription apps usually ask you to log in to your bank and keep your data on
+their server. Renova goes the other way:
+
+| | |
+| --- | --- |
+| **Nothing leaves the device** | No internet, no account, no server. Your subscriptions live only on your phone. |
+| **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
+| **Truly lightweight** | ~80 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Entries** | Name, amount, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, icon and notes |
+| **Icons** | Initial letter, 12 hand-drawn symbols (play, music, game, movie, cloud...) or a custom photo from the gallery |
+| **Overview** | Monthly and yearly totals, charges due in the next 30 days, next charge highlighted |
+| **Mark as paid** | Records the payment and advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) |
+| **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before; rescheduled on boot |
+| **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
+| **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category with bars |
+| **Backup** | Export and import as JSON (merge or replace), custom icons included |
+| **Widget** | Next charge and monthly total on the home screen |
+| **Interface** | Violet/mint dark theme, fluid animations with haptics, respects Android's "remove animations" setting |
+
+## How automation works
+
+Without connecting a bank account and without paying anything, in two
+complementary ways:
+
+```mermaid
+flowchart LR
+    A["Banking app notification"] --> C{"Charge detected"}
+    B["Imported OFX/CSV statement"] --> C
+    C --> D{"Matches an existing subscription?"}
+    D -- "Yes" --> E["Suggests confirming the payment"]
+    D -- "No" --> F["Suggests adding the subscription"]
+    E --> G["You confirm in the app"]
+    F --> G
+    classDef input fill:#151A24,stroke:#8B5CF6,color:#F2F5FA
+    classDef decision fill:#0E2A20,stroke:#34E6AA,color:#F2F5FA
+    classDef action fill:#8B5CF6,stroke:#8B5CF6,color:#FFFFFF
+    class A,B input
+    class C,D decision
+    class E,F,G action
+```
+
+1. **Bank notifications** — with your permission in Android settings, Renova
+   reads only notifications from known banking apps (Nubank, Inter, Itaú,
+   Mercado Pago, Google Play and others). When it spots a charge, it suggests
+   confirming the matching subscription's payment or adding a new one.
+   Verification codes, balances and ads are ignored.
+2. **OFX/CSV statement** — export your bank statement and import it in the
+   app. It finds recurring charges in the history (similar amount, regular
+   interval) and suggests the entry with estimated amount, cycle and next
+   date.
+
+> [!NOTE]
+> On Android 13+, apps installed outside the Play Store may need "restricted
+> settings" allowed before notification access can be enabled:
+> Settings → Apps → Renova → ⋮ → Allow restricted settings.
+
+## Privacy
+
+- The app **does not use the internet** — there is no network permission in
+  the manifest.
+- Subscriptions, imported statements and detected charges stay **only on the
+  device**, and Android's automatic backup is disabled.
+- Notification reading is optional, authorized by you, and restricted to
+  known banking apps — filtering by package happens before any text is read.
+- Only two permissions: notifications (reminders) and boot (rescheduling
+  reminders).
+
+## Install
+
+1. Download the APK from the
+   [**latest release**](https://github.com/Bmsaoh/renova/releases/latest).
+2. Open the file and allow installs from unknown apps if Android asks.
+3. Done — no account, nothing to connect.
+
+Requires **Android 8.0 (API 26) or newer**. Since the app is pure Java with no
+native code, the same APK runs on ARM, ARM64, x86 and x86_64.
+
+> [!IMPORTANT]
+> Before updating, export a backup under **Resumo → Backup** (Summary →
+> Backup). If a new version won't install over the previous one, uninstall,
+> install the new one and import the backup — your data comes back intact.
+
+## Build
+
+No Gradle: the build is `aapt2 + javac + d8 + zipalign + apksigner`, straight
+from the Android SDK.
+
+Requirements: JDK 17 and the Android SDK with `platforms;android-34` and
+`build-tools;34.0.0`.
+
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_SDK_ROOT=/path/to/android-sdk
+bash build.sh
+```
+
+Produces `Renova.apk` signed with a debug key (`.debug.keystore`, created on
+the first build and reused for in-place updates — it stays out of the
+repository, see `.gitignore`).
+
+## Tests
+
+The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
+and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
+Android dependency, tested directly on the JVM — 99 tests, also run in
+[CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
+push:
+
+```bash
+javac -encoding UTF-8 -d /tmp/renova-test \
+  src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
+  src/com/bmsao/renova/Tour.java \
+  src/com/bmsao/renova/Cloud.java \
+  tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
+java -cp /tmp/renova-test SubTest
+java -cp /tmp/renova-test DetectTest
+java -cp /tmp/renova-test TourTest
+java -cp /tmp/renova-test CloudTest
+```
+
+## Roadmap
+
+- [x] Publish APKs on Releases
+- [ ] Fixed signing key for releases (update in place without reinstalling)
+- [ ] More preset icon symbols
+- [ ] Dialog growing from the tapped card
+
+Version history in [CHANGELOG.md](CHANGELOG.md). Want to help? See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) — use, modify and distribute freely, keeping the copyright
+notice.
+
+---
+
+<div align="center">
+
+Made by **Bmsao** · Package `com.bmsao.renova`
+
+</div>
