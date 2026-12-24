@@ -419,6 +419,18 @@ public class SubTest {
         check("tema invalido mantem escuro",
                 !Sub.resolveLightTheme("azul", false));
 
+        // ---------- aviso de permissao de lembrete (uma vez) ----------
+        check("aviso lembrete android 13 sem permissao",
+                Sub.shouldExplainNotifications(33, false, false));
+        check("aviso lembrete android novo sem permissao",
+                Sub.shouldExplainNotifications(35, false, false));
+        check("sem aviso antes do android 13",
+                !Sub.shouldExplainNotifications(32, false, false));
+        check("sem aviso com permissao concedida",
+                !Sub.shouldExplainNotifications(33, true, false));
+        check("sem aviso depois de explicado ou recusado",
+                !Sub.shouldExplainNotifications(33, false, true));
+
         Sub shareA = make(60, "Cine Casa", 3000, Sub.MONTHLY,
                 2027, 3, 10, "Streaming", Sub.ACTIVE);
         shareA.payment = "Forma secreta ficticia";
