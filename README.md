@@ -19,7 +19,7 @@
 
 [Funcionalidades](#funcionalidades) · [Automação](#como-a-automação-funciona) ·
 [Privacidade](#privacidade) · [Instalação](#instalação) ·
-[Compilar](#compilar) · [FAQ](#perguntas-frequentes) · [Roadmap](#roadmap)
+[Compilar](#compilar) · [FAQ](#perguntas-frequentes)
 
 </div>
 
@@ -284,15 +284,6 @@ queira expor, se preferir). O reconhecimento é ajustado a partir de exemplos
 reais.
 
 </details>
-
-## Roadmap
-
-- [x] Publicar APK nas Releases
-- [x] Chave de assinatura fixa nas releases (atualizar por cima sem reinstalar)
-- [x] Mais símbolos pré-definidos de ícone
-- [x] Diálogo crescendo a partir do card tocado
-- [x] Histórico completo de pagamentos
-- [x] Visão e previsão no Resumo
 
 Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Quer ajudar? Veja
 [CONTRIBUTING.md](CONTRIBUTING.md).
