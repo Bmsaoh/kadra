@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new Store(this);
+        applyLanguage();
         applyTheme();
         subs = store.load();
         Reminders.ensureChannel(this);
@@ -177,7 +178,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (store != null) applyTheme();
+        if (store != null) { applyLanguage(); applyTheme(); }
         if (!unlocked && lockPromptPending && !authInProgress) {
             lockPromptPending = false;
             promptUnlock();
@@ -235,10 +236,22 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         boolean wasLight = lightTheme;
+        boolean wasEnglish = I18n.isEnglish();
+        applyLanguage();
         applyTheme();
-        if (wasLight != lightTheme && unlocked && !formOpen && !tourOpen
+        boolean changed = wasLight != lightTheme
+                || wasEnglish != I18n.isEnglish();
+        if (changed && unlocked && !formOpen && !tourOpen
                 && !historyOpen) showMain();
-        else if (wasLight != lightTheme && !unlocked) showLockScreen();
+        else if (changed && !unlocked) showLockScreen();
+    }
+
+    /** Idioma resolvido da preferencia + sistema; aplicado na hora. */
+    private void applyLanguage() {
+        if (store == null) return;
+        String sys = getResources().getConfiguration()
+                .getLocales().get(0).getLanguage();
+        I18n.setEnglish(I18n.resolveEnglish(store.languageMode(), sys));
     }
 
     /** Depois do desbloqueio (ou direto, sem bloqueio): tela inicial. */
@@ -351,7 +364,7 @@ public class MainActivity extends Activity {
 
     private TextView text(String s, float size, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(s);
+        t.setText(I18n.tr(s));
         t.setTextSize(size);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
@@ -396,7 +409,7 @@ public class MainActivity extends Activity {
 
     private Button makeButton(String label, int bg, int fg) {
         Button b = new Button(this);
-        b.setText(label);
+        b.setText(I18n.tr(label));
         b.setTextSize(15);
         b.setTextColor(fg);
         b.setAllCaps(false);
@@ -448,7 +461,7 @@ public class MainActivity extends Activity {
 
     private EditText input(String hint, int inputType) {
         EditText e = new EditText(this);
-        e.setHint(hint);
+        e.setHint(I18n.tr(hint));
         e.setHintTextColor(MUTED);
         e.setTextColor(TEXT);
         e.setTextSize(16);
@@ -460,6 +473,9 @@ public class MainActivity extends Activity {
     }
 
     private Spinner spinner(String[] items, int selected) {
+        String[] shown = new String[items.length];
+        for (int i = 0; i < items.length; i++) shown[i] = I18n.tr(items[i]);
+        items = shown;
         Spinner sp = new Spinner(this);
         ArrayAdapter<String> ad = new ArrayAdapter<String>(this,
                 android.R.layout.simple_spinner_item, items) {
@@ -491,7 +507,8 @@ public class MainActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = text(s.toUpperCase(java.util.Locale.ROOT), 12, MUTED, true);
+        TextView t = text(I18n.tr(s).toUpperCase(java.util.Locale.ROOT),
+                12, MUTED, true);
         t.setLetterSpacing(0.08f);
         t.setPadding(0, dp(16), 0, dp(8));
         return t;
@@ -505,7 +522,7 @@ public class MainActivity extends Activity {
                 ? roundedStroke(Color.WHITE, 14, BORDER)
                 : rounded(Color.WHITE, 14));
         mark.setClipToOutline(true);
-        mark.setContentDescription("Logo do Renova");
+        mark.setContentDescription(I18n.tr("Logo do Renova"));
         android.widget.ImageView logo =
                 new android.widget.ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher_foreground);
@@ -637,7 +654,7 @@ public class MainActivity extends Activity {
     }
 
     private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, I18n.tr(msg), Toast.LENGTH_LONG).show();
     }
 
     // ------------------------------------------------------------ tela principal
@@ -1145,13 +1162,13 @@ public class MainActivity extends Activity {
 
     private String percentLabel(double percent) {
         String sign = percent > 0 ? "+" : "";
-        return sign + String.format(new java.util.Locale("pt", "BR"),
-                "%.1f%%", percent);
+        return sign + I18n.percent(percent) + "%";
     }
 
     private String moneyInputText(long cents) {
-        return String.format(java.util.Locale.ROOT, "%.2f", cents / 100.0)
-                .replace('.', ',');
+        String v = String.format(java.util.Locale.ROOT, "%.2f",
+                cents / 100.0);
+        return I18n.isEnglish() ? v : v.replace('.', ',');
     }
 
     private long defaultManualPaymentDay(Sub s) {
@@ -1301,9 +1318,9 @@ public class MainActivity extends Activity {
                                 14, MUTED, false));
                         line.addView(labels, weight(1));
                         Button edit = button("Editar", SURFACE2, TEXT);
-                        edit.setContentDescription("Editar pagamento de "
+                        edit.setContentDescription(I18n.tr("Editar pagamento de "
                                 + Sub.dateLabel(pay[0]) + ", "
-                                + Sub.money(pay[1]));
+                                + Sub.money(pay[1])));
                         edit.setOnClickListener(v -> showPaymentEditor(
                                 s, index, () -> showHistory(s)));
                         line.addView(edit);
@@ -1359,8 +1376,8 @@ public class MainActivity extends Activity {
         Button dateButton = button(Sub.dateLabel(selectedDay[0]),
                 SURFACE2, TEXT);
         dateButton.setLayoutParams(matchWrap());
-        dateButton.setContentDescription("Data do pagamento: "
-                + Sub.dateLabel(selectedDay[0]));
+        dateButton.setContentDescription(I18n.tr("Data do pagamento: "
+                + Sub.dateLabel(selectedDay[0])));
         dateButton.setOnClickListener(v -> {
             int[] p = Sub.ymd(selectedDay[0]);
             DatePickerDialog picker = new DatePickerDialog(this, dialogTheme(),
@@ -1368,9 +1385,9 @@ public class MainActivity extends Activity {
                         selectedDay[0] = Sub.epochDay(
                                 year, month + 1, dayOfMonth);
                         dateButton.setText(Sub.dateLabel(selectedDay[0]));
-                        dateButton.setContentDescription(
+                        dateButton.setContentDescription(I18n.tr(
                                 "Data do pagamento: "
-                                        + Sub.dateLabel(selectedDay[0]));
+                                        + Sub.dateLabel(selectedDay[0])));
                     }, p[0], p[1] - 1, p[2]);
             picker.getDatePicker().setMaxDate(System.currentTimeMillis());
             picker.show();
@@ -1398,14 +1415,14 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> {
             long cents = Sub.parseMoney(valueInput.getText().toString());
             if (selectedDay[0] > Sub.today()) {
-                error.setText("Escolha uma data de hoje ou anterior.");
+                error.setText(I18n.tr("Escolha uma data de hoje ou anterior."));
                 error.setVisibility(View.VISIBLE);
                 dateButton.requestFocus();
                 return;
             }
             if (cents <= 0) {
-                error.setText("Informe um valor maior que zero, "
-                        + "por exemplo 29,90.");
+                error.setText(I18n.tr("Informe um valor maior que zero, "
+                        + "por exemplo 29,90."));
                 error.setVisibility(View.VISIBLE);
                 valueInput.requestFocus();
                 return;
@@ -1414,7 +1431,7 @@ public class MainActivity extends Activity {
                     ? s.updatePayment(index, selectedDay[0], cents)
                     : s.addManualPayment(selectedDay[0], cents);
             if (!ok) {
-                error.setText("Não foi possível salvar este lançamento.");
+                error.setText(I18n.tr("Não foi possível salvar este lançamento."));
                 error.setVisibility(View.VISIBLE);
                 return;
             }
@@ -1698,8 +1715,7 @@ public class MainActivity extends Activity {
         EditText priceInput = input("Ex.: 29,90",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         if (draft.priceCents > 0)
-            priceInput.setText(String.format(java.util.Locale.ROOT, "%.2f",
-                    draft.priceCents / 100.0).replace('.', ','));
+            priceInput.setText(moneyInputText(draft.priceCents));
         form.addView(priceInput);
 
         form.addView(label("Ciclo de cobrança"));
@@ -1734,7 +1750,7 @@ public class MainActivity extends Activity {
         form.addView(dateButton);
 
         CheckBox trialBox = new CheckBox(this);
-        trialBox.setText("Estou em teste grátis (a data acima é o fim do teste)");
+        trialBox.setText(I18n.tr("Estou em teste grátis (a data acima é o fim do teste)"));
         styleCheckBox(trialBox);
         trialBox.setTextSize(15);
         trialBox.setChecked(draft.trial);
@@ -1759,8 +1775,8 @@ public class MainActivity extends Activity {
         rebuildCats[0].run();
 
         form.addView(label("Forma de pagamento"));
-        Spinner paymentSpinner = spinner(Sub.PAYMENTS,
-                indexOf(Sub.PAYMENTS, draft.payment));
+        Spinner paymentSpinner = spinner(I18n.paymentLabels(),
+                I18n.paymentIndex(draft.payment));
         form.addView(paymentSpinner);
 
         form.addView(label("Status"));
@@ -1799,7 +1815,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < PALETTE.length; i++) {
                 final int idx = i;
                 TextView dot = text("", 14, Color.WHITE, true);
-                dot.setContentDescription("Cor " + (i + 1));
+                dot.setContentDescription(I18n.tr("Cor " + (i + 1)));
                 GradientDrawable circle = new GradientDrawable();
                 circle.setShape(GradientDrawable.OVAL);
                 circle.setColor(PALETTE[i]);
@@ -1875,7 +1891,7 @@ public class MainActivity extends Activity {
                                     % PALETTE.length],
                             IconView.KIND_PRESET, idx, "", "");
                     iv.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
-                    iv.setContentDescription(IconView.PRESET_NAMES[idx]);
+                    iv.setContentDescription(I18n.tr(IconView.PRESET_NAMES[idx]));
                     cell.addView(iv);
                     TextView name = text(IconView.PRESET_NAMES[idx], 11,
                             draft.iconKind == IconView.KIND_PRESET
@@ -2003,13 +2019,153 @@ public class MainActivity extends Activity {
         return items.length - 1;
     }
 
+
+    // ------------------------------------------------- avisos de permissao
+
+    /** Topico com ponto menta, como na previa dos avisos. */
+    private void permissionBullet(LinearLayout shell, String text) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.TOP);
+        View dot = new View(this);
+        dot.setBackground(rounded(MINT, 999));
+        LinearLayout.LayoutParams dotLp =
+                new LinearLayout.LayoutParams(dp(8), dp(8));
+        dotLp.setMargins(0, dp(7), dp(10), 0);
+        dot.setLayoutParams(dotLp);
+        dot.setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        line.addView(dot);
+        line.addView(text(text, 15, MUTED, false), weight(1));
+        shell.addView(line);
+        gap(shell, 8);
+    }
+
+    /**
+     * Dialogo de explicacao de permissao sensivel: titulo, paragrafo,
+     * topicos e botoes primario/secundario, no visual do app.
+     */
+    private void permissionDialog(String title, String body,
+            String[] bullets, String primaryLabel,
+            Runnable primaryAction, String secondaryLabel) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text(title, 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text(body, 15, MUTED, false));
+        gap(shell, 12);
+        for (String bullet : bullets) permissionBullet(shell, bullet);
+        gap(shell, 10);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button primary = button(primaryLabel, ACCENT, Color.WHITE);
+        primary.setLayoutParams(matchWrap());
+        primary.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            primaryAction.run();
+        });
+        shell.addView(primary);
+        gap(shell, 10);
+        Button secondary = button(secondaryLabel, SURFACE2, TEXT);
+        secondary.setLayoutParams(matchWrap());
+        secondary.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(secondary);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    /** Aviso antes de ativar a leitura de notificacoes bancarias. */
+    private void showBankNotificationExplanation(boolean simulated) {
+        permissionDialog("Ler notificações do banco?",
+                "Com a sua permissão, o Renova lê só notificações "
+                        + "de apps de banco conhecidos e da Google "
+                        + "Play para detectar cobranças e sugerir a "
+                        + "confirmação.",
+                new String[]{
+                        "Códigos de verificação, saldos e propagandas "
+                                + "são ignorados.",
+                        "Nada sai do aparelho. Dá para desligar "
+                                + "quando quiser.",
+                        "No Android 13+, pode ser preciso liberar "
+                                + "\"configurações restritas\". O Play "
+                                + "Protect também pode avisar."},
+                "Continuar",
+                () -> {
+                    if (simulated) {
+                        toast("Simulação: abriria as configurações "
+                                + "de acesso às notificações.");
+                        return;
+                    }
+                    try {
+                        startActivity(new Intent(
+                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    } catch (Exception e) {
+                        toast("Não consegui abrir as configurações "
+                                + "do Android.");
+                    }
+                },
+                "Agora não");
+    }
+
+    /** Aviso antes do pedido de notificacoes de lembrete. */
+    private void showReminderExplanation(boolean simulated) {
+        permissionDialog("Avisar dos vencimentos?",
+                "Com a permissão de notificações, o Renova avisa "
+                        + "às 9h quando uma assinatura está para "
+                        + "vencer, com botões para marcar como paga "
+                        + "ou adiar.",
+                new String[]{
+                        "Sem propaganda e sem avisos de outras coisas.",
+                        "Se recusar, o app continua funcionando; "
+                                + "só não avisa.",
+                        "Dá para mudar depois nas configurações "
+                                + "do Android."},
+                "Permitir avisos",
+                () -> {
+                    if (simulated) {
+                        toast("Simulação: pediria a permissão "
+                                + "ao Android.");
+                        return;
+                    }
+                    store.setNotificationExplained();
+                    requestPermissions(new String[]{
+                            Manifest.permission.POST_NOTIFICATIONS},
+                            REQ_NOTIF);
+                },
+                "Agora não");
+        if (!simulated) store.setNotificationExplained();
+    }
+
+    /** Aviso antes de liberar a instalacao da atualizacao. */
+    private void showInstallExplanation(boolean simulated,
+            Runnable openSettings) {
+        permissionDialog("Permitir instalar a atualização",
+                "Para atualizar pelo app, o Android precisa da sua "
+                        + "permissão para o Renova instalar apps. "
+                        + "Ative \"Permitir desta fonte\" e volte: "
+                        + "o download continua sozinho.",
+                new String[]{
+                        "Só o APK oficial da release é baixado.",
+                        "A confirmação final continua sendo sua, "
+                                + "na tela do Android.",
+                        "O Play Protect pode avisar por ser app "
+                                + "fora da Play Store."},
+                "Abrir configurações",
+                () -> {
+                    if (simulated) {
+                        toast("Simulação: abriria as configurações "
+                                + "de instalação.");
+                        return;
+                    }
+                    openSettings.run();
+                },
+                "Cancelar");
+    }
+
     private void maybeAskNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
-        }
+        boolean granted = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED;
+        if (Sub.shouldExplainNotifications(Build.VERSION.SDK_INT,
+                granted, store.notificationExplained()))
+            showReminderExplanation(false);
     }
 
     // ------------------------------------------------------------ resumo
@@ -2190,7 +2346,7 @@ public class MainActivity extends Activity {
             edit.setMinHeight(dp(48));
             edit.setPadding(dp(12), 0, dp(4), 0);
             edit.setClickable(true);
-            edit.setContentDescription("Editar orçamento mensal");
+            edit.setContentDescription(I18n.tr("Editar orçamento mensal"));
             pressable(edit);
             edit.setOnClickListener(v -> showBudgetEditor(monthly));
             head.addView(edit);
@@ -2264,8 +2420,8 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> {
             long cents = Sub.parseMoney(input.getText().toString());
             if (cents <= 0) {
-                error.setText("Informe um limite maior que zero, "
-                        + "por exemplo 180,00.");
+                error.setText(I18n.tr("Informe um limite maior que zero, "
+                        + "por exemplo 180,00."));
                 error.setVisibility(View.VISIBLE);
                 input.requestFocus();
                 return;
@@ -2323,9 +2479,6 @@ public class MainActivity extends Activity {
 
         String[] shortMonths = {"jan", "fev", "mar", "abr", "mai", "jun",
                 "jul", "ago", "set", "out", "nov", "dez"};
-        String[] fullMonths = {"janeiro", "fevereiro", "março", "abril",
-                "maio", "junho", "julho", "agosto", "setembro", "outubro",
-                "novembro", "dezembro"};
         int[] todayParts = Sub.ymd(today);
         int currentMonth = todayParts[0] * 12 + todayParts[1] - 1;
         if (summaryChartSelected < 0 || summaryChartSelected > 11)
@@ -2350,7 +2503,7 @@ public class MainActivity extends Activity {
             int monthIndex = currentMonth - 11 + summaryChartSelected;
             int year = Math.floorDiv(monthIndex, 12);
             int month = Math.floorMod(monthIndex, 12);
-            selectedMonth.setText(fullMonths[month] + " de " + year);
+            selectedMonth.setText(I18n.monthYear(month + 1, year));
             selectedValue.setText(Sub.money(totals[summaryChartSelected]));
             for (int i = 0; i < barViews.length; i++) {
                 if (barViews[i] != null) {
@@ -2370,8 +2523,9 @@ public class MainActivity extends Activity {
             column.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             column.setClickable(true);
-            column.setContentDescription(fullMonths[month] + " de " + year
-                    + ": " + Sub.money(totals[i]) + " em pagamentos");
+            column.setContentDescription(I18n.monthYear(month + 1, year)
+                    + ": " + Sub.money(totals[i])
+                    + I18n.t(" em pagamentos", " in payments"));
             pressable(column);
             View bar = new View(this);
             int height = totals[i] <= 0 ? 3
@@ -2438,9 +2592,6 @@ public class MainActivity extends Activity {
 
     private void renderSummaryCalendar(LinearLayout card, long today) {
         card.removeAllViews();
-        String[] fullMonths = {"janeiro", "fevereiro", "março", "abril",
-                "maio", "junho", "julho", "agosto", "setembro", "outubro",
-                "novembro", "dezembro"};
         int[] todayParts = Sub.ymd(today);
         int displayedMonth = todayParts[0] * 12 + todayParts[1] - 1
                 + summaryCalendarOffset;
@@ -2475,7 +2626,7 @@ public class MainActivity extends Activity {
         gap(card, 10);
         LinearLayout nav = row();
         Button prev = button("<", SURFACE2, TEXT);
-        prev.setContentDescription("Mês anterior");
+        prev.setContentDescription(I18n.tr("Mês anterior"));
         prev.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
         prev.setEnabled(summaryCalendarOffset > -24);
         prev.setAlpha(prev.isEnabled() ? 1f : 0.35f);
@@ -2484,12 +2635,12 @@ public class MainActivity extends Activity {
             renderSummaryCalendar(card, today);
         });
         nav.addView(prev);
-        TextView monthLabel = text(fullMonths[month - 1] + " de " + year,
+        TextView monthLabel = text(I18n.monthYear(month, year),
                 17, TEXT, true);
         monthLabel.setGravity(Gravity.CENTER);
         nav.addView(monthLabel, weight(1));
         Button next = button(">", SURFACE2, TEXT);
-        next.setContentDescription("Próximo mês");
+        next.setContentDescription(I18n.tr("Próximo mês"));
         next.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
         next.setEnabled(summaryCalendarOffset < 36);
         next.setAlpha(next.isEnabled() ? 1f : 0.35f);
@@ -2501,7 +2652,7 @@ public class MainActivity extends Activity {
         card.addView(nav);
         gap(card, 10);
 
-        String[] weekdays = {"D", "S", "T", "Q", "Q", "S", "S"};
+        String[] weekdays = I18n.weekdayInitials();
         LinearLayout weekdayRow = row();
         for (String weekday : weekdays) {
             TextView label = text(weekday, 13, MUTED, true);
@@ -2539,7 +2690,7 @@ public class MainActivity extends Activity {
                 pressable(cell);
                 long dayTotal = totalsByDay.containsKey(day)
                         ? totalsByDay.get(day) : 0;
-                cell.setContentDescription(Sub.dateLabel(day)
+                cell.setContentDescription(I18n.tr(Sub.dateLabel(day)
                         + (day == today ? ", hoje" : "")
                         + (dayCharges == null
                                 ? ", sem cobranças"
@@ -2547,7 +2698,7 @@ public class MainActivity extends Activity {
                                         + (dayCharges.size() == 1
                                                 ? " cobrança de "
                                                 : " cobranças somando ")
-                                        + Sub.money(dayTotal)));
+                                        + Sub.money(dayTotal))));
                 TextView number = text(String.valueOf(dayNumber), 16,
                         selected ? Color.WHITE : day == today ? MINT : TEXT,
                         selected || day == today);
@@ -2613,7 +2764,7 @@ public class MainActivity extends Activity {
                 line.addView(amount);
                 final Sub target = charge.sub;
                 line.setClickable(true);
-                line.setContentDescription("Abrir " + target.name);
+                line.setContentDescription(I18n.tr("Abrir " + target.name));
                 pressable(line);
                 line.setOnClickListener(v -> {
                     dialogOrigin = v;
@@ -2645,7 +2796,7 @@ public class MainActivity extends Activity {
             line.addView(amount);
             final Sub target = s;
             line.setClickable(true);
-            line.setContentDescription("Abrir " + target.name);
+            line.setContentDescription(I18n.tr("Abrir " + target.name));
             pressable(line);
             line.setOnClickListener(v -> {
                 dialogOrigin = v;
@@ -2688,36 +2839,39 @@ public class MainActivity extends Activity {
             gap(content, 14);
             switch (settingsPage) {
                 case 0: content.addView(themeCard()); break;
-                case 1: content.addView(shareCard()); break;
-                case 2: content.addView(biometricCard()); break;
-                case 3: content.addView(automationCard()); break;
-                case 4: content.addView(cloudCard()); break;
-                case 5: content.addView(backupFileCard()); break;
-                case 6: content.addView(tourCard()); break;
-                case 7: content.addView(updateCard()); break;
+                case 1: content.addView(languageCard()); break;
+                case 2: content.addView(shareCard()); break;
+                case 3: content.addView(biometricCard()); break;
+                case 4: content.addView(automationCard()); break;
+                case 5: content.addView(cloudCard()); break;
+                case 6: content.addView(backupFileCard()); break;
+                case 7: content.addView(tourCard()); break;
+                case 8: content.addView(updateCard()); break;
                 default: content.addView(aboutCard()); break;
             }
             return;
         }
         content.addView(settingsEntry(0, "Tema",
                 "Claro, escuro ou do sistema", themeLabel()));
-        content.addView(settingsEntry(1, "Compartilhar resumo",
+        content.addView(settingsEntry(1, "Idioma",
+                "Português, English ou do sistema", languageLabel()));
+        content.addView(settingsEntry(2, "Compartilhar resumo",
                 "Texto ou imagem com os totais"));
-        content.addView(settingsEntry(2, "Biometria",
+        content.addView(settingsEntry(3, "Biometria",
                 "Pedir digital ao abrir o app",
                 store.biometricLock() ? "Ligado" : "Desligado"));
-        content.addView(settingsEntry(3, "Automação",
+        content.addView(settingsEntry(4, "Automação",
                 "Notificações do banco e extrato"));
-        content.addView(settingsEntry(4, "Backup na nuvem",
+        content.addView(settingsEntry(5, "Backup na nuvem",
                 "Arquivo no Drive, OneDrive ou Dropbox"));
-        content.addView(settingsEntry(5, "Backup em arquivo",
+        content.addView(settingsEntry(6, "Backup em arquivo",
                 "Exportar e importar"));
-        content.addView(settingsEntry(6, "Tour inicial",
+        content.addView(settingsEntry(7, "Tour inicial",
                 "Rever a apresentação"));
-        content.addView(settingsEntry(7, "Atualizações",
+        content.addView(settingsEntry(8, "Atualizações",
                 "Verificar novas versões"));
-        content.addView(settingsEntry(8, "Sobre",
-                "Renova v1.16.1 · Bmsao"));
+        content.addView(settingsEntry(9, "Sobre",
+                "Renova v1.17.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -2778,13 +2932,57 @@ public class MainActivity extends Activity {
                             && !"light".equals(store.themeMode())
                             && !"system".equals(store.themeMode()));
             TextView chip = chip(option[1], selected);
-            chip.setContentDescription("Tema " + option[1]
-                    + (selected ? ", selecionado" : ""));
+            chip.setContentDescription(I18n.tr("Tema " + option[1]
+                    + (selected ? ", selecionado" : "")));
             chip.setOnClickListener(v -> {
                 store.setThemeMode(option[0]);
                 applyTheme();
                 tab = 2;
                 settingsPage = 0;
+                showMain();
+            });
+            chips.add(chip);
+        }
+        card.addView(chipRow(chips));
+        return card;
+    }
+
+    // ------------------------------------------------------------ idioma
+
+    private String languageLabel() {
+        String mode = store.languageMode();
+        if ("pt".equals(mode)) return "Português";
+        if ("en".equals(mode)) return "English";
+        return "Do sistema";
+    }
+
+    private LinearLayout languageCard() {
+        LinearLayout card = card();
+        card.addView(text("Idioma", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Escolha o idioma do Renova. "
+                + "\"Do sistema\" acompanha o idioma do Android: "
+                + "português quando o aparelho está em português, "
+                + "inglês nos demais idiomas.", 14, MUTED, false));
+        gap(card, 16);
+        String[][] options = {
+                {"system", "Do sistema"}, {"pt", "Português"},
+                {"en", "English"}};
+        List<TextView> chips = new ArrayList<>();
+        for (String[] option : options) {
+            boolean selected = option[0].equals(store.languageMode())
+                    || ("system".equals(option[0])
+                            && !"pt".equals(store.languageMode())
+                            && !"en".equals(store.languageMode()));
+            TextView chip = chip(option[1], selected);
+            chip.setContentDescription(I18n.tr("Idioma " + option[1]
+                    + (selected ? ", selecionado" : "")));
+            chip.setOnClickListener(v -> {
+                store.setLanguageMode(option[0]);
+                applyLanguage();
+                RenovaWidget.updateAll(this);
+                tab = 2;
+                settingsPage = 1;
                 showMain();
             });
             chips.add(chip);
@@ -2825,12 +3023,12 @@ public class MainActivity extends Activity {
     private void shareSummaryText() {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Meu resumo no Renova");
+        send.putExtra(Intent.EXTRA_SUBJECT, I18n.tr("Meu resumo no Renova"));
         send.putExtra(Intent.EXTRA_TEXT,
                 Sub.shareSummary(subs, Sub.today()));
         try {
             startActivity(Intent.createChooser(send,
-                    "Compartilhar resumo"));
+                    I18n.tr("Compartilhar resumo")));
         } catch (Exception e) {
             toast("Nenhum app para compartilhar foi encontrado.");
         }
@@ -2856,7 +3054,7 @@ public class MainActivity extends Activity {
                     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     try {
                         startActivity(Intent.createChooser(send,
-                                "Compartilhar resumo"));
+                                I18n.tr("Compartilhar resumo")));
                     } catch (Exception e) {
                         toast("Imagem salva em Pictures/Renova.");
                     }
@@ -2951,7 +3149,7 @@ public class MainActivity extends Activity {
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setColor(TEXT);
             paint.setTextSize(54);
-            canvas.drawText("Meu resumo no Renova", 196, 138, paint);
+            canvas.drawText(I18n.tr("Meu resumo no Renova"), 196, 138, paint);
 
             double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
             int active = 0;
@@ -2968,7 +3166,7 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(MUTED);
             paint.setTextSize(34);
-            canvas.drawText("TOTAL POR MÊS", 120, 300, paint);
+            canvas.drawText(I18n.tr("TOTAL POR MÊS"), 120, 300, paint);
             paint.setColor(TEXT);
             String totalText = Sub.moneyRounded(monthly);
             float totalSize = 104;
@@ -2991,13 +3189,13 @@ public class MainActivity extends Activity {
             paint.setColor(TEXT);
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextSize(44);
-            canvas.drawText("Próxima cobrança", 72, y, paint);
+            canvas.drawText(I18n.tr("Próxima cobrança"), 72, y, paint);
             y += 64;
             paint.setTypeface(Typeface.DEFAULT);
             paint.setTextSize(42);
             if (next == null) {
                 paint.setColor(MUTED);
-                canvas.drawText("Nenhuma assinatura ativa.", 72, y, paint);
+                canvas.drawText(I18n.tr("Nenhuma assinatura ativa."), 72, y, paint);
                 y += 70;
             } else {
                 paint.setColor(TEXT);
@@ -3018,7 +3216,7 @@ public class MainActivity extends Activity {
                 paint.setColor(TEXT);
                 paint.setTypeface(Typeface.DEFAULT_BOLD);
                 paint.setTextSize(44);
-                canvas.drawText("Maiores categorias", 72, y, paint);
+                canvas.drawText(I18n.tr("Maiores categorias"), 72, y, paint);
                 y += 36;
                 double max = 0;
                 for (double v : categories.values())
@@ -3031,7 +3229,7 @@ public class MainActivity extends Activity {
                     paint.setTypeface(Typeface.DEFAULT);
                     paint.setTextSize(40);
                     paint.setColor(TEXT);
-                    canvas.drawText(ellipsize(paint, e.getKey(), 560),
+                    canvas.drawText(ellipsize(paint, I18n.categoryLabel(e.getKey()), 560),
                             72, y, paint);
                     String value = Sub.moneyRounded(e.getValue())
                             + "/mês";
@@ -3057,7 +3255,7 @@ public class MainActivity extends Activity {
             paint.setColor(MUTED);
             paint.setTypeface(Typeface.DEFAULT);
             paint.setTextSize(34);
-            canvas.drawText("Feito com o Renova", 72, h - 72, paint);
+            canvas.drawText(I18n.tr("Feito com o Renova"), 72, h - 72, paint);
             java.io.ByteArrayOutputStream out =
                     new java.io.ByteArrayOutputStream();
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
@@ -3123,7 +3321,7 @@ public class MainActivity extends Activity {
                                     + "abertura do Renova."
                             : "Bloqueio desligado.");
                     tab = 2;
-                    settingsPage = 2;
+                    settingsPage = 3;
                     showMain();
                 },
                 () -> toast("Não confirmado. O bloqueio continua "
@@ -3367,7 +3565,7 @@ public class MainActivity extends Activity {
         }
         gap(card, 12);
         CheckBox auto = new CheckBox(this);
-        auto.setText("Verificar automaticamente (1 vez por dia)");
+        auto.setText(I18n.tr("Verificar automaticamente (1 vez por dia)"));
         styleCheckBox(auto);
         auto.setTextSize(15);
         auto.setChecked(updateAuto());
@@ -3454,8 +3652,7 @@ public class MainActivity extends Activity {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024)
             return Math.round(bytes / 1024.0) + " KB";
-        return String.format(java.util.Locale.forLanguageTag("pt-BR"),
-                "%.1f MB", bytes / (1024.0 * 1024));
+        return I18n.percent(bytes / (1024.0 * 1024)) + " MB";
     }
 
     private void openInBrowser(String url) {
@@ -3542,7 +3739,7 @@ public class MainActivity extends Activity {
             }
         };
         scroll.setBackground(roundedStroke(SURFACE2, 16, BORDER));
-        scroll.setContentDescription("Novidades da atualização");
+        scroll.setContentDescription(I18n.tr("Novidades da atualização"));
         // Rolar as novidades sem arrastar o dialogo inteiro junto.
         scroll.setOnTouchListener((v, e) -> {
             v.getParent().requestDisallowInterceptTouchEvent(true);
@@ -3577,23 +3774,7 @@ public class MainActivity extends Activity {
             startUpdateDownload();
             return;
         }
-        LinearLayout shell = dialogShell();
-        shell.addView(text("Permitir instalar a atualização",
-                20, TEXT, true));
-        gap(shell, 8);
-        shell.addView(text("Para atualizar pelo app, o Android "
-                + "precisa da sua permissão para o Renova instalar "
-                + "apps. Toque em abrir as configurações, ative "
-                + "\"Permitir desta fonte\" para o Renova e volte: "
-                + "o download continua sozinho. A confirmação "
-                + "final da instalação continua sendo sua, na tela "
-                + "do Android.", 15, MUTED, false));
-        gap(shell, 18);
-        final AlertDialog[] holder = new AlertDialog[1];
-        Button open = button("Abrir configurações", ACCENT, Color.WHITE);
-        open.setLayoutParams(matchWrap());
-        open.setOnClickListener(v -> {
-            dismissAnimated(holder[0]);
+        showInstallExplanation(false, () -> {
             awaitingInstallPermission = true;
             try {
                 Intent intent = new Intent(
@@ -3606,14 +3787,6 @@ public class MainActivity extends Activity {
                         + "Você pode baixar pelo navegador.");
             }
         });
-        shell.addView(open);
-        gap(shell, 10);
-        Button cancel = button("Cancelar", SURFACE2, TEXT);
-        cancel.setLayoutParams(matchWrap());
-        cancel.setOnClickListener(v -> dismissAnimated(holder[0]));
-        shell.addView(cancel);
-        holder[0] = styledDialog(scrollableDialogContent(shell));
-        holder[0].show();
     }
 
     /** Baixa o APK oficial para o cache, com progresso e cancelar. */
@@ -3643,7 +3816,7 @@ public class MainActivity extends Activity {
         bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(BORDER));
         bar.setLayoutParams(matchWrap());
-        bar.setContentDescription("Progresso do download da atualização");
+        bar.setContentDescription(I18n.tr("Progresso do download da atualização"));
         shell.addView(bar);
         gap(shell, 14);
         final AlertDialog[] holder = new AlertDialog[1];
@@ -3706,10 +3879,10 @@ public class MainActivity extends Activity {
                             final long t = total;
                             runOnUiThread(() -> {
                                 if (p >= 0) bar.setProgress(p);
-                                status.setText("Renova " + knownUpdateTag
+                                status.setText(I18n.tr("Renova " + knownUpdateTag
                                         + " · " + sizeLabel(d) + " de "
                                         + sizeLabel(t)
-                                        + (p >= 0 ? " (" + p + "%)" : ""));
+                                        + (p >= 0 ? " (" + p + "%)" : "")));
                             });
                         }
                     }
@@ -3796,7 +3969,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.16.1", 18, TEXT, true));
+        card.addView(text("Renova v1.17.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
@@ -3924,7 +4097,7 @@ public class MainActivity extends Activity {
         });
         shell.addView(no, matchWrap());
         gap(shell, 10);
-        TextView hint = text("Você pode rever quando quiser, na aba Resumo.",
+        TextView hint = text("Você pode rever quando quiser, em Ajustes → Tour inicial.",
                 13, MUTED, false);
         hint.setGravity(Gravity.CENTER);
         shell.addView(hint);
@@ -4084,8 +4257,14 @@ public class MainActivity extends Activity {
         Button notifBtn = button(enabled
                 ? "Gerenciar acesso às notificações"
                 : "Ativar leitura de notificações", ACCENT, Color.WHITE);
-        notifBtn.setOnClickListener(v -> startActivity(
-                new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        notifBtn.setOnClickListener(v -> {
+            if (enabled) {
+                startActivity(new Intent(
+                        Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            } else {
+                showBankNotificationExplanation(false);
+            }
+        });
         row1.addView(notifBtn, weight(1));
         auto.addView(row1);
         gap(auto, 10);
@@ -4303,9 +4482,12 @@ public class MainActivity extends Activity {
     }
 
     private String cloudDate(long millis) {
-        if (millis <= 0) return "nunca";
-        return new java.text.SimpleDateFormat("dd/MM/yyyy 'às' HH:mm",
-                new java.util.Locale("pt", "BR"))
+        if (millis <= 0) return I18n.t("nunca", "never");
+        String pattern = I18n.isEnglish()
+                ? "MM/dd/yyyy 'at' HH:mm" : "dd/MM/yyyy 'às' HH:mm";
+        return new java.text.SimpleDateFormat(pattern,
+                I18n.isEnglish() ? java.util.Locale.US
+                        : new java.util.Locale("pt", "BR"))
                 .format(new java.util.Date(millis));
     }
 
@@ -4361,7 +4543,7 @@ public class MainActivity extends Activity {
 
         gap(card, 12);
         CheckBox auto = new CheckBox(this);
-        auto.setText("Salvar automaticamente ao alterar assinaturas");
+        auto.setText(I18n.tr("Salvar automaticamente ao alterar assinaturas"));
         styleCheckBox(auto);
         auto.setTextSize(15);
         auto.setChecked(cloudAuto());
@@ -4583,7 +4765,7 @@ public class MainActivity extends Activity {
                                     + "Ele se atualiza sozinho."
                             : "Não consegui gravar nesse local.");
                     tab = 2;
-                    settingsPage = 4;
+                    settingsPage = 5;
                     showMain();
                 });
             } else if (requestCode == REQ_CLOUD_OPEN) {
@@ -4604,7 +4786,7 @@ public class MainActivity extends Activity {
                     }
                     cloudPut("saf_uri", uri.toString());
                     tab = 2;
-                    settingsPage = 4;
+                    settingsPage = 5;
                     showRestoreChoice(remote,
                             "Backup restaurado do arquivo na nuvem. "
                                     + "Ele continua se atualizando aqui.");

@@ -50,6 +50,7 @@ public final class Tour {
 
     /** Rotulo do botao principal de cada passo. */
     public static String primaryLabel(int step) {
-        return isLast(step) ? "Começar agora" : "Próximo";
+        return isLast(step) ? I18n.t("Começar agora", "Get started")
+                : I18n.t("Próximo", "Next");
     }
 }

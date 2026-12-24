@@ -44,6 +44,7 @@ public class BankListener extends NotificationListenerService {
     }
 
     private void notifyDetected(Detect.Charge charge) {
+        Store.applyLanguage(this);
         Reminders.ensureChannel(this);
         NotificationManager nm =
                 (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -53,12 +54,14 @@ public class BankListener extends NotificationListenerService {
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(this, 9001, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String who = charge.merchant.isEmpty() ? "cobrança" : charge.merchant;
+        String who = charge.merchant.isEmpty()
+                ? I18n.t("cobrança", "charge") : charge.merchant;
         Notification notif = new Notification.Builder(this, Reminders.CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Cobrança detectada: " + who)
+                .setContentTitle(I18n.t("Cobrança detectada: ", "Charge detected: ") + who)
                 .setContentText(Sub.money(charge.cents)
-                        + " — toque para revisar no Renova")
+                        + I18n.t(" — toque para revisar no Renova",
+                                " — tap to review in Renova"))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build();

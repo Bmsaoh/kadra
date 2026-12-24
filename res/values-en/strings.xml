@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Renova</string>
+    <string name="widget_description">Next three charges and monthly total for your subscriptions</string>
+    <string name="bank_listener_label">Renova — detect charges</string>
+</resources>

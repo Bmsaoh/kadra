@@ -577,6 +577,16 @@ public class Sub {
      * Tema claro vale? "light" sempre, "system" segue o aparelho e
      * qualquer outro valor (inclusive ausencia) mantem o escuro.
      */
+    /**
+     * Explicar a permissao de notificacoes de lembrete antes do
+     * pedido do sistema? So no Android 13+, sem a permissao e uma
+     * unica vez: quem ja viu/recusou nao e incomodado de novo.
+     */
+    public static boolean shouldExplainNotifications(int sdk,
+            boolean granted, boolean explained) {
+        return sdk >= 33 && !granted && !explained;
+    }
+
     public static boolean resolveLightTheme(String mode,
                                             boolean systemNight) {
         if ("light".equals(mode)) return true;
@@ -590,35 +600,40 @@ public class Sub {
      * nunca entram.
      */
     public static String shareSummary(List<Sub> subs, long today) {
+        boolean en = I18n.isEnglish();
         double monthly = totalMonthlyCents(subs, ACTIVE);
         int active = 0;
         for (Sub s : subs) if (s.status == ACTIVE) active++;
         StringBuilder sb = new StringBuilder();
-        sb.append("Meu resumo no Renova\n");
-        sb.append("Total por mês: ").append(moneyRounded(monthly))
-                .append("\n");
-        sb.append("Total por ano: ").append(moneyRounded(monthly * 12))
-                .append("\n");
-        sb.append("Assinaturas ativas: ").append(active).append("\n");
+        sb.append(en ? "My Renova summary\n" : "Meu resumo no Renova\n");
+        sb.append(en ? "Total per month: " : "Total por mês: ")
+                .append(moneyRounded(monthly)).append("\n");
+        sb.append(en ? "Total per year: " : "Total por ano: ")
+                .append(moneyRounded(monthly * 12)).append("\n");
+        sb.append(en ? "Active subscriptions: " : "Assinaturas ativas: ")
+                .append(active).append("\n");
         Sub next = nextDue(subs, today);
         if (next == null) {
-            sb.append("Nenhuma assinatura ativa.");
+            sb.append(en ? "No active subscriptions."
+                    : "Nenhuma assinatura ativa.");
             return sb.toString();
         }
-        sb.append("Próxima cobrança: ").append(next.name)
+        sb.append(en ? "Next charge: " : "Próxima cobrança: ")
+                .append(next.name)
                 .append(" — ").append(money(next.priceCents))
                 .append(" (").append(dueLabel(next.daysUntil(today)))
                 .append(", ").append(dateLabel(next.nextChargeDay))
                 .append(")\n");
         Map<String, Double> categories = monthlyByCategory(subs);
         if (!categories.isEmpty()) {
-            sb.append("Maiores categorias:");
+            sb.append(en ? "Top categories:" : "Maiores categorias:");
             int shown = 0;
             for (Map.Entry<String, Double> e : categories.entrySet()) {
                 if (shown++ >= 3) break;
-                sb.append("\n- ").append(e.getKey()).append(": ")
+                sb.append("\n- ").append(I18n.categoryLabel(e.getKey()))
+                        .append(": ")
                         .append(moneyRounded(e.getValue()))
-                        .append("/mês");
+                        .append(en ? "/month" : "/mês");
             }
         }
         return sb.toString();
@@ -675,12 +690,14 @@ public class Sub {
         long reais = abs / 100;
         long cent = abs % 100;
         String r = Long.toString(reais);
+        char group = I18n.isEnglish() ? ',' : '.';
+        char decimal = I18n.isEnglish() ? '.' : ',';
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < r.length(); i++) {
-            if (i > 0 && (r.length() - i) % 3 == 0) sb.append('.');
+            if (i > 0 && (r.length() - i) % 3 == 0) sb.append(group);
             sb.append(r.charAt(i));
         }
-        return (neg ? "-" : "") + "R$ " + sb + ","
+        return (neg ? "-" : "") + "R$ " + sb + decimal
                 + (cent < 10 ? "0" : "") + cent;
     }
 
@@ -712,19 +729,33 @@ public class Sub {
 
     /** "12 de mar de 2027" */
     public static String dateLabel(long day) {
-        String[] months = {"jan", "fev", "mar", "abr", "mai", "jun",
-                "jul", "ago", "set", "out", "nov", "dez"};
         int[] p = ymd(day);
-        return p[2] + " de " + months[p[1] - 1] + " de " + p[0];
+        if (I18n.isEnglish())
+            return I18n.monthShort(p[1]) + " " + p[2] + ", " + p[0];
+        return p[2] + " de " + I18n.monthShort(p[1]) + " de " + p[0];
     }
 
     /** Texto de vencimento: "hoje", "amanha", "em 5 dias", "vencida ha 2 dias". */
     public static String dueLabel(long daysUntil) {
+        if (I18n.isEnglish()) {
+            if (daysUntil == 0) return "due today";
+            if (daysUntil == 1) return "due tomorrow";
+            if (daysUntil > 1) return "in " + daysUntil + " days";
+            if (daysUntil == -1) return "overdue by 1 day";
+            return "overdue by " + (-daysUntil) + " days";
+        }
         if (daysUntil == 0) return "vence hoje";
         if (daysUntil == 1) return "vence amanhã";
         if (daysUntil > 1) return "em " + daysUntil + " dias";
         if (daysUntil == -1) return "vencida há 1 dia";
         return "vencida há " + (-daysUntil) + " dias";
+    }
+
+    /** dueLabel sem o verbo, para "Cobrança hoje" / "Charge due today". */
+    public static String dueWhen(long daysUntil) {
+        String label = dueLabel(daysUntil);
+        if (daysUntil < 0) return label;
+        return label.replace("vence ", "").replace("due ", "");
     }
 
     /**
@@ -734,27 +765,27 @@ public class Sub {
     /** Titulo e detalhe de uma cobranca no widget. */
     public static String[] widgetRow(Sub sub, long today) {
         long d = sub.daysUntil(today);
-        String when = d < 0 ? dueLabel(d)
-                : dueLabel(d).replace("vence ", "");
         return new String[]{
                 sub.name + " · " + money(sub.priceCents),
-                (sub.trial ? "Teste acaba " : "Cobrança ")
-                        + when + " · " + dateLabel(sub.nextChargeDay)};
+                (sub.trial ? I18n.t("Teste acaba ", "Trial ends ")
+                        : I18n.t("Cobrança ", "Charge "))
+                        + dueWhen(d) + " · " + dateLabel(sub.nextChargeDay)};
     }
 
     public static String[] widgetLines(List<Sub> subs, long today) {
         Sub next = nextDue(subs, today);
         if (next == null) {
-            return new String[]{"Nenhuma assinatura ativa",
-                    "Toque para cadastrar a primeira", "Renova"};
+            return new String[]{I18n.t("Nenhuma assinatura ativa",
+                    "No active subscriptions"),
+                    I18n.t("Toque para cadastrar a primeira",
+                    "Tap to add your first one"), "Renova"};
         }
         long d = next.daysUntil(today);
-        String when = d < 0 ? dueLabel(d)
-                : dueLabel(d).replace("vence ", "");
         String title = next.name + " · " + money(next.priceCents);
-        String detail = (next.trial ? "Teste acaba " : "Cobrança ")
-                + when + " · " + dateLabel(next.nextChargeDay);
-        String footer = "Total por mês: "
+        String detail = (next.trial ? I18n.t("Teste acaba ", "Trial ends ")
+                : I18n.t("Cobrança ", "Charge "))
+                + dueWhen(d) + " · " + dateLabel(next.nextChargeDay);
+        String footer = I18n.t("Total por mês: ", "Total per month: ")
                 + moneyRounded(totalMonthlyCents(subs, ACTIVE));
         return new String[]{title, detail, footer};
     }

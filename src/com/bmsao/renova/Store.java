@@ -15,6 +15,8 @@ public class Store {
     private static final String KEY_BUDGET_CENTS = "monthly_budget_cents";
     private static final String KEY_THEME_MODE = "theme_mode";
     private static final String KEY_BIOMETRIC_LOCK = "biometric_lock";
+    private static final String KEY_NOTIF_EXPLAINED = "notif_explained";
+    private static final String KEY_LANGUAGE_MODE = "language_mode";
 
     private final SharedPreferences prefs;
 
@@ -67,6 +69,32 @@ public class Store {
 
     public void setBiometricLock(boolean enabled) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, enabled).apply();
+    }
+
+    /** A explicacao dos avisos de vencimento ja foi mostrada? */
+    public boolean notificationExplained() {
+        return prefs.getBoolean(KEY_NOTIF_EXPLAINED, false);
+    }
+
+    public void setNotificationExplained() {
+        prefs.edit().putBoolean(KEY_NOTIF_EXPLAINED, true).apply();
+    }
+
+    /** "system" (padrao), "pt" ou "en". */
+    public String languageMode() {
+        return prefs.getString(KEY_LANGUAGE_MODE, "system");
+    }
+
+    public void setLanguageMode(String mode) {
+        prefs.edit().putString(KEY_LANGUAGE_MODE, mode).apply();
+    }
+
+    /** Aplica o idioma resolvido (para notificacao/widget sem Activity). */
+    public static void applyLanguage(Context ctx) {
+        String sys = ctx.getResources().getConfiguration()
+                .getLocales().get(0).getLanguage();
+        I18n.setEnglish(I18n.resolveEnglish(
+                new Store(ctx).languageMode(), sys));
     }
 
     public long nextId() {

@@ -4,6 +4,25 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.17.0] — 2026-12-24
+
+### Adicionado
+
+- Inglês completo: o Renova agora fala português e inglês,
+  incluindo telas, diálogos, tour, notificações, widget e o
+  resumo compartilhado. Por padrão ele acompanha o idioma do
+  Android (português quando o aparelho está em português, inglês
+  nos demais idiomas) e dá para forçar em Ajustes → Idioma.
+  Datas, valores e percentuais seguem o formato do idioma, e
+  seus dados e backups continuam os mesmos nos dois idiomas.
+- Avisos dentro do app antes das permissões mais sensíveis:
+  ao ativar a leitura de notificações do banco, ao permitir
+  instalar a atualização e ao permitir os avisos de vencimento,
+  um diálogo curto explica para que a permissão serve, o que
+  ela não faz e que dá para recusar — incluindo o possível
+  aviso do Play Protect e as "configurações restritas" no
+  Android 13+. O aviso dos lembretes aparece uma única vez.
+
 ## [1.16.1] — 2026-12-24
 
 ### Adicionado

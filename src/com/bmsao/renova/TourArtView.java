@@ -67,7 +67,7 @@ public class TourArtView extends View {
 
     public TourArtView(Context ctx) {
         super(ctx);
-        setContentDescription("Ilustração do tour");
+        setContentDescription(I18n.tr("Ilustração do tour"));
     }
 
     /** Mostra o passo; animado, ou direto no estado final. */
@@ -217,7 +217,7 @@ public class TourArtView extends View {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(dp(17));
             paint.setFakeBoldText(true);
-            canvas.drawText(chips[i][0], x, y + dp(6), paint);
+            canvas.drawText(I18n.tr(chips[i][0]), x, y + dp(6), paint);
             paint.setFakeBoldText(false);
             paint.setAlpha(255);
         }
@@ -378,7 +378,7 @@ public class TourArtView extends View {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(dp(13));
             paint.setFakeBoldText(true);
-            canvas.drawText(periods[i], x + dp(38), y + dp(24), paint);
+            canvas.drawText(I18n.tr(periods[i]), x + dp(38), y + dp(24), paint);
         }
         paint.setFakeBoldText(false);
         paint.setAlpha(255);

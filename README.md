@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-252%20passando-34E6AA)
-![Tamanho](https://img.shields.io/badge/APK-~137%20KB-151A24)
+![Testes](https://img.shields.io/badge/testes-310%20passando-34E6AA)
+![Tamanho](https://img.shields.io/badge/APK-~153%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -45,7 +45,7 @@ num servidor. O Renova faz o caminho inverso:
 | --- | --- |
 | **Você manda nos dados** | Sem servidor próprio e sem conta obrigatória. Suas assinaturas ficam no celular — e, se você quiser, uma cópia na sua nuvem. |
 | **Automação gratuita** | Detecta cobranças lendo as notificações dos apps do seu banco (com a sua autorização) e importando extratos OFX/CSV. |
-| **Leve de verdade** | APK de ~137 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
+| **Leve de verdade** | APK de ~153 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
 
 ## Funcionalidades
 
@@ -57,7 +57,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Marcar como paga** | Registra o pagamento no histórico, avança um ciclo mantendo o dia âncora (31/jan → 28/fev → 31/mar) e pode ser desfeito |
 | **Histórico completo** | Registre pagamentos anteriores, edite ou exclua lançamentos, veja todos agrupados por ano com total anual e variação de preço desde o primeiro lançamento |
 | **Lembretes** | Notificação às 9h, no dia ou 1, 3 ou 7 dias antes, com botões para marcar como paga, adiar 3 horas ou lembrar amanhã às 9h; reagendados ao ligar o celular |
-| **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência |
+| **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência; antes de ativar, um aviso explica a permissão |
 | **Visão e previsão** | Orçamento mensal com alerta, gráfico dos pagamentos dos últimos 12 meses, previsão de 30/60/90 dias, calendário de vencimentos, assinaturas mais caras e total por forma de pagamento |
 | **Resumo** | Totais, total já pago, economia com canceladas, gasto por categoria e próximas cobranças |
 | **Backup** | Exportar e importar em JSON (juntar ou substituir), incluindo os ícones |
@@ -66,6 +66,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 5 passos; dá para pular e rever em Ajustes |
 | **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes), com download e instalação direto pelo app ou pelo navegador |
 | **Tema** | Claro, escuro ou do sistema em Ajustes, no app inteiro |
+| **Idioma** | Português e inglês no app inteiro (telas, notificações, widget e resumo compartilhado); segue o idioma do Android ou o escolhido em Ajustes → Idioma |
 | **Compartilhar resumo** | Prévia e envio como texto ou imagem com totais, próxima cobrança e maiores categorias, sem notas nem formas de pagamento |
 | **Biometria** | Bloqueio opcional ao abrir o app, com digital, rosto ou senha do aparelho |
 | **Interface** | Identidade violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
@@ -122,6 +123,10 @@ flowchart LR
 - A leitura de notificações é opcional, autorizada por você, e restrita a
   apps bancários conhecidos — o filtro por pacote acontece antes de qualquer
   texto ser lido.
+- Antes das permissões mais sensíveis (ler notificações do banco,
+  instalar a atualização e avisos de vencimento), o app mostra um
+  aviso curto explicando para que cada uma serve e que dá para
+  recusar.
 - Permissões: notificações (lembretes), boot (reagendar lembretes),
   internet (verificador de atualizações), biometria (bloqueio
   opcional ao abrir) e instalar aplicativos — esta última só é
@@ -183,21 +188,23 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 252 testes, rodados também no
+Android, e é testada direto na JVM — 310 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
 javac -encoding UTF-8 -d /tmp/renova-test \
-  src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
+  src/com/bmsao/renova/I18n.java src/com/bmsao/renova/Sub.java \
+  src/com/bmsao/renova/Detect.java \
   src/com/bmsao/renova/Tour.java \
   src/com/bmsao/renova/Cloud.java src/com/bmsao/renova/Update.java \
   tests/SubTest.java tests/DetectTest.java tests/TourTest.java \
-  tests/CloudTest.java tests/UpdateTest.java
+  tests/CloudTest.java tests/UpdateTest.java tests/I18nTest.java
 java -cp /tmp/renova-test SubTest
 java -cp /tmp/renova-test DetectTest
 java -cp /tmp/renova-test TourTest
 java -cp /tmp/renova-test CloudTest
 java -cp /tmp/renova-test UpdateTest
+java -cp /tmp/renova-test I18nTest
 ```
 
 ## Estrutura do projeto
@@ -210,6 +217,7 @@ renova/
 ├── res/                     # ícone adaptativo, widget, tema
 ├── src/com/bmsao/renova/
 │   ├── MainActivity.java    # telas, animações e diálogos
+│   ├── I18n.java            # idioma português/inglês
 │   ├── Sub.java             # modelo + lógica pura + backup JSON
 │   ├── Detect.java          # extrato, recorrência e notificações
 │   ├── BankListener.java    # leitor de notificações bancárias

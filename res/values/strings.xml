@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Renova</string>
     <string name="widget_description">Próximas três cobranças e total por mês das suas assinaturas</string>
+    <string name="bank_listener_label">Renova — detectar cobranças</string>
 </resources>

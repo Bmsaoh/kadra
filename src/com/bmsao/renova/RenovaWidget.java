@@ -55,6 +55,7 @@ public class RenovaWidget extends AppWidgetProvider {
     }
 
     private static void updateOne(Context ctx, AppWidgetManager manager, int id) {
+        Store.applyLanguage(ctx);
         List<Sub> subs = new Store(ctx).load();
         long today = Sub.today();
         List<Sub> upcoming = Sub.upcomingSubs(subs, 3);
@@ -64,9 +65,10 @@ public class RenovaWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_root, openIntent(ctx, -1));
 
         if (upcoming.isEmpty()) {
-            views.setTextViewText(TITLES[0], "Nenhuma assinatura ativa");
-            views.setTextViewText(DETAILS[0],
-                    "Toque para cadastrar a primeira");
+            views.setTextViewText(TITLES[0], I18n.t("Nenhuma assinatura ativa", "No active subscriptions"));
+            views.setTextViewText(DETAILS[0], I18n.t(
+                    "Toque para cadastrar a primeira",
+                    "Tap to add your first one"));
             views.setTextColor(DETAILS[0], Color.parseColor("#9AA6B5"));
             views.setOnClickPendingIntent(ROWS[0], openIntent(ctx, -1));
             views.setViewVisibility(ROWS[1], View.GONE);
@@ -91,7 +93,8 @@ public class RenovaWidget extends AppWidgetProvider {
                 views.setOnClickPendingIntent(ROWS[i],
                         openIntent(ctx, sub.id));
             }
-            views.setTextViewText(R.id.widget_footer, "Total por mês: "
+            views.setTextViewText(R.id.widget_footer,
+                    I18n.t("Total por mês: ", "Total per month: ")
                     + Sub.moneyRounded(
                             Sub.totalMonthlyCents(subs, Sub.ACTIVE)));
         }

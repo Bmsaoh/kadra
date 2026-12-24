@@ -105,6 +105,7 @@ public class ReminderReceiver extends BroadcastReceiver {
     }
 
     private void show(Context ctx, long subId, long chargeDay) {
+        Store.applyLanguage(ctx);
         List<Sub> subs = new Store(ctx).load();
         Sub found = find(subs, subId);
         if (found == null || found.status != Sub.ACTIVE) return;
@@ -113,11 +114,14 @@ public class ReminderReceiver extends BroadcastReceiver {
 
         long days = found.daysUntil(Sub.today());
         String title = found.trial
-                ? "Teste grátis acabando: " + found.name
-                : "Assinatura vencendo: " + found.name;
+                ? I18n.t("Teste grátis acabando: ", "Free trial ending: ")
+                        + found.name
+                : I18n.t("Assinatura vencendo: ", "Subscription due: ")
+                        + found.name;
         String body = Sub.money(found.priceCents) + " " + Sub.dueLabel(days)
-                + " (" + Sub.dateLabel(found.nextChargeDay) + ") via "
-                + found.payment + ".";
+                + " (" + Sub.dateLabel(found.nextChargeDay) + ") "
+                + I18n.t("via ", "via ")
+                + I18n.paymentLabel(found.payment) + ".";
 
         Reminders.ensureChannel(ctx);
         Intent open = new Intent(ctx, MainActivity.class);
@@ -137,17 +141,17 @@ public class ReminderReceiver extends BroadcastReceiver {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .addAction(new Notification.Action.Builder(null,
-                        "Marcar como paga",
+                        I18n.t("Marcar como paga", "Mark as paid"),
                         Reminders.actionIntent(ctx,
                                 Reminders.ACTION_MARK_PAID,
                                 subId, found.nextChargeDay)).build())
                 .addAction(new Notification.Action.Builder(null,
-                        "+3 horas",
+                        I18n.t("+3 horas", "+3 hours"),
                         Reminders.actionIntent(ctx,
                                 Reminders.ACTION_SNOOZE_3H,
                                 subId, found.nextChargeDay)).build())
                 .addAction(new Notification.Action.Builder(null,
-                        "Amanhã às 9h",
+                        I18n.t("Amanhã às 9h", "Tomorrow at 9 a.m."),
                         Reminders.actionIntent(ctx,
                                 Reminders.ACTION_SNOOZE_TOMORROW,
                                 subId, found.nextChargeDay)).build())

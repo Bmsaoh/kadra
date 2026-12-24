@@ -38,10 +38,14 @@ public class Reminders {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm =
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(CHANNEL_ID) != null) return;
+        if (nm == null) return;
+        Store.applyLanguage(ctx);
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "Vencimentos", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("Avisos de assinaturas perto de vencer");
+                CHANNEL_ID, I18n.t("Vencimentos", "Due dates"),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(I18n.t(
+                "Avisos de assinaturas perto de vencer",
+                "Alerts for subscriptions about to renew"));
         nm.createNotificationChannel(ch);
     }
 

@@ -50,7 +50,8 @@ public class Detect {
         n = n.replaceAll("\\b(COM|BR|SA|LTDA|ME|EIRELI|PAGAMENTO|PAG|PIX|"
                 + "DEBITO|CREDITO|CARTAO|COMPRA|APROVADA|APROVADO|"
                 + "ASSINATURA|RECORRENTE|AUTOMATICO|AUTOMATICA|"
-                + "WWW|HTTP|HTTPS)\\b", " ");
+                + "PAYMENT|PURCHASE|APPROVED|SUBSCRIPTION|RECURRING|"
+                + "AUTOMATIC|CHARGE|DEBIT|CREDIT|CARD|WWW|HTTP|HTTPS)\\b", " ");
         return n.replaceAll("\\s+", " ").trim();
     }
 
@@ -74,7 +75,7 @@ public class Detect {
         String n = normalize(description);
         for (String[] k : KNOWN)
             if (containsWord(n, k[0])) return k[1];
-        if (n.isEmpty()) return "Assinatura";
+        if (n.isEmpty()) return I18n.t("Assinatura", "Subscription");
         String[] words = n.split(" ");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < Math.min(words.length, 3); i++) {
@@ -165,14 +166,21 @@ public class Detect {
                 headerChecked = true;
                 String joined = normalize(line);
                 if (joined.contains("DATA") || joined.contains("VALOR")
-                        || joined.contains("DESCRI")) {
+                        || joined.contains("DESCRI")
+                        || joined.contains("DATE")
+                        || joined.contains("AMOUNT")
+                        || joined.contains("DESCRIPTION")) {
                     for (int i = 0; i < cells.size(); i++) {
                         String c = normalize(cells.get(i));
-                        if (c.contains("DATA")) dateCol = i;
+                        if (c.contains("DATA") || c.contains("DATE"))
+                            dateCol = i;
                         else if (c.contains("VALOR") || c.contains("AMOUNT"))
                             amountCol = i;
                         else if (c.contains("DESCRI") || c.contains("HISTORICO")
-                                || c.contains("TITULO") || c.contains("NOME"))
+                                || c.contains("TITULO") || c.contains("NOME")
+                                || c.contains("DESCRIPTION")
+                                || c.contains("NAME")
+                                || c.contains("MERCHANT"))
                             descCol = i;
                     }
                     continue;
@@ -378,7 +386,11 @@ public class Detect {
             "pagamento aprovado", "pagamento realizado", "cobranca",
             "assinatura", "debito automatico", "pix enviado",
             "pix automatico", "foi debitado", "debito realizado",
-            "pagamento de", "foi cobrado", "renovacao", "renovada"};
+            "pagamento de", "foi cobrado", "renovacao", "renovada",
+            "purchase approved", "payment approved", "payment made",
+            "subscription", "auto debit", "automatic payment",
+            "was charged", "charge of", "renewal", "renewed",
+            "recurring payment", "debit card purchase"};
     private static final String[] IGNORE_WORDS = {
             "codigo", "verificacao", "token", "senha", "limite",
             "fatura fechou", "vencimento da fatura", "saldo",
@@ -386,7 +398,12 @@ public class Detect {
             // aviso de cobranca futura nao e cobranca feita
             "agendado", "agendada", "programado", "programada",
             "sera cobrado", "sera debitado", "vai ser debitado",
-            "lembrete"};
+            "lembrete",
+            "verification code", "security code", "one-time code",
+            "password", "credit limit", "statement closed",
+            "balance", "received", "deposit", "refund", "chargeback",
+            "scheduled", "will be charged", "will be debited",
+            "upcoming charge", "reminder"};
 
     /**
      * Extrai cobranca do texto de uma notificacao bancaria.
@@ -420,8 +437,8 @@ public class Detect {
             if (!k[0].equals("GOOGLE") && !k[0].equals("APPLE")
                     && containsWord(n, k[0])) return k[1];
         // padroes comuns: "em NETFLIX", "para Spotify", "no estabelecimento X"
-        String[] markers = {"estabelecimento ", " em ", " para ", " no ",
-                " na ", ": "};
+        String[] markers = {"estabelecimento ", "merchant ", " em ",
+                " para ", " no ", " na ", " at ", " to ", ": "};
         for (String marker : markers) {
             int at = low.lastIndexOf(marker);
             if (at < 0) continue;

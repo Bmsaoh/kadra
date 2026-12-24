@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-252%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~137%20KB-151A24)
+![Tests](https://img.shields.io/badge/tests-310%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~153%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -32,7 +32,7 @@ detection and no server.
 <div align="center">
 <img src="docs/preview.svg" alt="Illustrative preview of Renova's Subscriptions, Summary with budget and chart, and Payment history screens" width="92%">
 <br>
-<sub>Illustrative interface preview with sample data. The app UI is in Portuguese.</sub>
+<sub>Illustrative interface preview with sample data. The app UI is available in Portuguese and English.</sub>
 </div>
 
 ## Why Renova?
@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~137 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~153 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
@@ -56,7 +56,7 @@ their server. Renova goes the other way:
 | **Mark as paid** | Records the payment in the history, advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31), and can be undone |
 | **Full payment history** | Add earlier payments, edit or delete entries, and see everything grouped by year with yearly totals and price change since the first entry |
 | **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before, with actions to mark as paid, snooze 3 hours or remind tomorrow at 9 a.m.; rescheduled on boot |
-| **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
+| **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection; a short notice explains the permission before enabling it |
 | **Insights and forecast** | Monthly budget with alerts, a chart of payments over the last 12 months, 30/60/90-day forecast, due-date calendar, most expensive subscriptions and totals by payment method |
 | **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category and upcoming charges |
 | **Backup** | Export and import as JSON (merge or replace), custom icons included |
@@ -65,6 +65,7 @@ their server. Renova goes the other way:
 | **Intro tour** | On first launch the app asks if you want a 5-step animated tour; skippable and replayable in Settings |
 | **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings), with download and install right from the app or via the browser |
 | **Theme** | Light, dark or system in Settings, across the whole app |
+| **Language** | Portuguese and English across the whole app (screens, notifications, widget and shared summary); follows your Android language or your choice in Settings → Language |
 | **Share summary** | Preview and send as text or image with totals, next charge and top categories, without notes or payment methods |
 | **Biometrics** | Optional lock when opening the app, with fingerprint, face or the device credential |
 | **Interface** | Violet/mint identity, fluid animations with haptics, respects Android's "remove animations" setting |
@@ -115,6 +116,9 @@ flowchart LR
   device**, and Android's automatic backup is disabled.
 - Notification reading is optional, authorized by you, and restricted to
   known banking apps — filtering by package happens before any text is read.
+- Before the most sensitive permissions (reading bank notifications,
+  installing the update and due-date alerts), the app shows a short
+  notice explaining what each one is for and that you can decline.
 - Permissions: notifications (reminders), boot (rescheduling reminders),
   internet (update check and, only when you tap "Download and update",
   downloading the official release APK), biometrics (optional app lock)
@@ -178,22 +182,24 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 252 tests, also run in
+Android dependency, tested directly on the JVM — 310 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 
 ```bash
 javac -encoding UTF-8 -d /tmp/renova-test \
-  src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
+  src/com/bmsao/renova/I18n.java src/com/bmsao/renova/Sub.java \
+  src/com/bmsao/renova/Detect.java \
   src/com/bmsao/renova/Tour.java \
   src/com/bmsao/renova/Cloud.java src/com/bmsao/renova/Update.java \
   tests/SubTest.java tests/DetectTest.java tests/TourTest.java \
-  tests/CloudTest.java tests/UpdateTest.java
+  tests/CloudTest.java tests/UpdateTest.java tests/I18nTest.java
 java -cp /tmp/renova-test SubTest
 java -cp /tmp/renova-test DetectTest
 java -cp /tmp/renova-test TourTest
 java -cp /tmp/renova-test CloudTest
 java -cp /tmp/renova-test UpdateTest
+java -cp /tmp/renova-test I18nTest
 ```
 
 ## Roadmap
