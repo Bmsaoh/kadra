@@ -18,8 +18,7 @@
 [![Download APK](https://img.shields.io/badge/Download%20APK-Android%208.0%2B-8B5CF6?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Bmsaoh/renova/releases/latest)
 
 [Features](#features) · [Automation](#how-automation-works) ·
-[Privacy](#privacy) · [Install](#install) · [Build](#build) ·
-[Roadmap](#roadmap)
+[Privacy](#privacy) · [Install](#install) · [Build](#build)
 
 </div>
 
@@ -205,15 +204,6 @@ java -cp /tmp/renova-test CloudTest
 java -cp /tmp/renova-test UpdateTest
 java -cp /tmp/renova-test I18nTest
 ```
-
-## Roadmap
-
-- [x] Publish APKs on Releases
-- [x] Fixed signing key for releases (update in place without reinstalling)
-- [x] More preset icon symbols
-- [x] Dialog growing from the tapped card
-- [x] Full payment history
-- [x] Insights and forecast in Summary
 
 Version history in [CHANGELOG.md](CHANGELOG.md). Want to help? See
 [CONTRIBUTING.md](CONTRIBUTING.md).
