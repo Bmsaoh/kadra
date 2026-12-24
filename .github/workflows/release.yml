@@ -65,10 +65,37 @@ jobs:
           bash build.sh
           cp Renova.apk "Renova-v${{ inputs.version }}.apk"
 
+      - name: Preparar notas da release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PYEOF'
+          import os
+          version = os.environ["VERSION"]
+          lines = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+          section = []
+          inside = False
+          for line in lines:
+              if line.startswith("## [" + version + "]"):
+                  inside = True
+                  continue
+              if inside and line.startswith("## ["):
+                  break
+              if inside:
+                  section.append(line)
+          notes = ["## Novidades", ""] + section + [
+              "", "## Instalação", "",
+              "Baixe o APK abaixo e instale por cima da versão anterior: seus dados são mantidos.",
+          ]
+          open("release-notes.md", "w", encoding="utf-8").write(
+              "\n".join(notes).strip() + "\n")
+          PYEOF
+          cat release-notes.md
+
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
           name: Renova v${{ inputs.version }}
           files: Renova-v${{ inputs.version }}.apk
-          generate_release_notes: true
+          body_path: release-notes.md
