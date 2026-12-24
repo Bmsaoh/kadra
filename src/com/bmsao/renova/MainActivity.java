@@ -4,14 +4,25 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.app.KeyguardManager;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -56,6 +67,8 @@ public class MainActivity extends Activity {
     private static final int REQ_ICON_PHOTO = 105;
     private static final int REQ_CLOUD_FILE = 106;
     private static final int REQ_CLOUD_OPEN = 107;
+    private static final int REQ_KEYGUARD = 108;
+    private static final int REQ_SHARE_IMAGE = 109;
     private boolean entranceDone;
     private double lastMonthlyShown = -1;
     private Sub pendingDraft;
@@ -64,20 +77,20 @@ public class MainActivity extends Activity {
     private Runnable refreshIcons;
     private boolean scrollToIcons;
 
-    private static final int BG = Color.parseColor("#0B0E14");
-    private static final int SURFACE = Color.parseColor("#151A24");
-    private static final int SURFACE2 = Color.parseColor("#1C2330");
-    private static final int TEXT = Color.parseColor("#F2F5F9");
-    private static final int MUTED = Color.parseColor("#9AA6B5");
-    private static final int ACCENT = Color.parseColor("#8B5CF6");
-    private static final int GREEN = Color.parseColor("#22C55E");
-    private static final int AMBER = Color.parseColor("#F59E0B");
-    private static final int RED = Color.parseColor("#EF4444");
-    private static final int BORDER = Color.parseColor("#2A3446");
-    private static final int MINT = Color.parseColor("#34E6AA");
-    private static final int MINT_BG = Color.parseColor("#10201C");
-    private static final int MINT_BORDER = Color.parseColor("#18503E");
-    private static final int VIOLET_D = Color.parseColor("#4C1D95");
+    private static int BG = Color.parseColor("#0B0E14");
+    private static int SURFACE = Color.parseColor("#151A24");
+    private static int SURFACE2 = Color.parseColor("#1C2330");
+    private static int TEXT = Color.parseColor("#F2F5F9");
+    private static int MUTED = Color.parseColor("#9AA6B5");
+    private static int ACCENT = Color.parseColor("#8B5CF6");
+    private static int GREEN = Color.parseColor("#22C55E");
+    private static int AMBER = Color.parseColor("#F59E0B");
+    private static int RED = Color.parseColor("#EF4444");
+    private static int BORDER = Color.parseColor("#2A3446");
+    private static int MINT = Color.parseColor("#34E6AA");
+    private static int MINT_BG = Color.parseColor("#10201C");
+    private static int MINT_BORDER = Color.parseColor("#18503E");
+    private static int VIOLET_D = Color.parseColor("#4C1D95");
 
     private static final int[] PALETTE = {
             Color.parseColor("#8B5CF6"), Color.parseColor("#E50914"),
@@ -108,6 +121,15 @@ public class MainActivity extends Activity {
     private int tourStep = 0;
     private int summaryChartSelected = 11;
     private int summaryCalendarOffset = 0;
+    private boolean lightTheme = false;
+    private boolean unlocked = false;
+    private boolean postUnlockDone = false;
+    private boolean authInProgress = false;
+    private boolean lockPromptPending = false;
+    private Runnable authSuccess;
+    private Runnable authFailure;
+    private TextView lockStatus;
+    private byte[] pendingShareImage;
     private long summaryCalendarSelectedDay = -1;
     private LinearLayout listContainer;
 
@@ -117,14 +139,18 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new Store(this);
+        applyTheme();
         subs = store.load();
         Reminders.ensureChannel(this);
         Reminders.rescheduleAll(this, subs);
         RenovaWidget.updateAll(this);
-        showMain();
-        handleOpenIntent(getIntent());
-        maybeAskTour();
-        maybeCheckUpdate();
+        if (store.biometricLock()) {
+            showLockScreen();
+            lockPromptPending = true;
+        } else {
+            unlocked = true;
+            afterUnlock();
+        }
     }
 
     @Override
@@ -132,6 +158,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         subs = store.load();
+        if (!unlocked) return;
         showMain();
         handleOpenIntent(intent);
     }
@@ -139,8 +166,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (store != null) applyTheme();
+        if (!unlocked && lockPromptPending && !authInProgress) {
+            lockPromptPending = false;
+            promptUnlock();
+        }
         // Marcar como paga pela notificacao muda os dados fora da tela.
-        if (store != null && !formOpen && !tourOpen && !historyOpen) {
+        if (store != null && unlocked && !formOpen && !tourOpen
+                && !historyOpen) {
             subs = store.load();
             showMain();
         }
@@ -159,7 +192,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (tourOpen) {
+        if (!unlocked) {
+            moveTaskToBack(true);
+        } else if (tourOpen) {
             if (tourStep > 0) showTour(Tour.prev(tourStep), -1);
             else finishTour(false);
         } else if (historyOpen) {
@@ -172,6 +207,93 @@ public class MainActivity extends Activity {
             showMain();
         }
         else super.onBackPressed();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        boolean wasLight = lightTheme;
+        applyTheme();
+        if (wasLight != lightTheme && unlocked && !formOpen && !tourOpen
+                && !historyOpen) showMain();
+        else if (wasLight != lightTheme && !unlocked) showLockScreen();
+    }
+
+    /** Depois do desbloqueio (ou direto, sem bloqueio): tela inicial. */
+    private void afterUnlock() {
+        showMain();
+        handleOpenIntent(getIntent());
+        if (!postUnlockDone) {
+            postUnlockDone = true;
+            maybeAskTour();
+            maybeCheckUpdate();
+        }
+    }
+
+    /** Aplica a paleta clara ou escura conforme a preferencia. */
+    private void applyTheme() {
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        lightTheme = store != null
+                && Sub.resolveLightTheme(store.themeMode(), night);
+        if (lightTheme) {
+            BG = Color.parseColor("#F5F6FA");
+            SURFACE = Color.parseColor("#FFFFFF");
+            SURFACE2 = Color.parseColor("#ECEFF5");
+            TEXT = Color.parseColor("#141A26");
+            MUTED = Color.parseColor("#556274");
+            ACCENT = Color.parseColor("#7C3AED");
+            GREEN = Color.parseColor("#15803D");
+            AMBER = Color.parseColor("#B45309");
+            RED = Color.parseColor("#DC2626");
+            BORDER = Color.parseColor("#DCE2EC");
+            MINT = Color.parseColor("#0B8A5F");
+            MINT_BG = Color.parseColor("#E2F6EE");
+            MINT_BORDER = Color.parseColor("#9ADFC4");
+            VIOLET_D = Color.parseColor("#5B21B6");
+        } else {
+            BG = Color.parseColor("#0B0E14");
+            SURFACE = Color.parseColor("#151A24");
+            SURFACE2 = Color.parseColor("#1C2330");
+            TEXT = Color.parseColor("#F2F5F9");
+            MUTED = Color.parseColor("#9AA6B5");
+            ACCENT = Color.parseColor("#8B5CF6");
+            GREEN = Color.parseColor("#22C55E");
+            AMBER = Color.parseColor("#F59E0B");
+            RED = Color.parseColor("#EF4444");
+            BORDER = Color.parseColor("#2A3446");
+            MINT = Color.parseColor("#34E6AA");
+            MINT_BG = Color.parseColor("#10201C");
+            MINT_BORDER = Color.parseColor("#18503E");
+            VIOLET_D = Color.parseColor("#4C1D95");
+        }
+        TourArtView.applyTheme(lightTheme);
+        android.view.Window window = getWindow();
+        if (window != null) {
+            window.setStatusBarColor(BG);
+            window.setNavigationBarColor(BG);
+            window.setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(BG));
+            int flags = lightTheme
+                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    : 0;
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    private int dialogTheme() {
+        return lightTheme
+                ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert;
+    }
+
+    private void styleCheckBox(CheckBox box) {
+        box.setTextColor(TEXT);
+        box.setButtonTintList(new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{ACCENT, MUTED}));
     }
 
     private void persist() {
@@ -317,8 +439,25 @@ public class MainActivity extends Activity {
 
     private Spinner spinner(String[] items, int selected) {
         Spinner sp = new Spinner(this);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, items);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, items) {
+            @Override
+            public View getView(int pos, View convert, ViewGroup parent) {
+                TextView v = (TextView) super.getView(pos, convert, parent);
+                v.setTextColor(TEXT);
+                return v;
+            }
+            @Override
+            public View getDropDownView(int pos, View convert,
+                                        ViewGroup parent) {
+                TextView v = (TextView) super.getDropDownView(
+                        pos, convert, parent);
+                v.setTextColor(TEXT);
+                v.setBackgroundColor(SURFACE);
+                v.setPadding(dp(16), dp(14), dp(16), dp(14));
+                return v;
+            }
+        };
         ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         sp.setAdapter(ad);
         sp.setSelection(selected);
@@ -336,11 +475,26 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** Marca do app: quadrado branco com R violeta, como o icone M1. */
-    private TextView brandMark() {
-        TextView mark = text("R", 24, VIOLET_D, true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setBackground(rounded(Color.WHITE, 14));
+    /** Logo oficial M1 (R dobrado) sobre branco, como no icone. */
+    private View brandMark() {
+        android.widget.FrameLayout mark =
+                new android.widget.FrameLayout(this);
+        mark.setBackground(lightTheme
+                ? roundedStroke(Color.WHITE, 14, BORDER)
+                : rounded(Color.WHITE, 14));
+        mark.setClipToOutline(true);
+        mark.setContentDescription("Logo do Renova");
+        android.widget.ImageView logo =
+                new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher_foreground);
+        logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        // O foreground do icone tem margem de seguranca; amplia para
+        // a logo ocupar o quadrado como no launcher.
+        logo.setScaleX(1.35f);
+        logo.setScaleY(1.35f);
+        mark.addView(logo, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         mark.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         return mark;
     }
@@ -746,7 +900,7 @@ public class MainActivity extends Activity {
 
     /** Casca de dialogo no visual do app (superficie escura, cantos 24). */
     private AlertDialog styledDialog(View content) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this, dialogTheme())
                 .setView(content).create();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
@@ -1187,7 +1341,7 @@ public class MainActivity extends Activity {
                 + Sub.dateLabel(selectedDay[0]));
         dateButton.setOnClickListener(v -> {
             int[] p = Sub.ymd(selectedDay[0]);
-            DatePickerDialog picker = new DatePickerDialog(this,
+            DatePickerDialog picker = new DatePickerDialog(this, dialogTheme(),
                     (view, year, month, dayOfMonth) -> {
                         selectedDay[0] = Sub.epochDay(
                                 year, month + 1, dayOfMonth);
@@ -1549,7 +1703,7 @@ public class MainActivity extends Activity {
         dateButton.setLayoutParams(matchWrap());
         dateButton.setOnClickListener(v -> {
             int[] p = Sub.ymd(draft.nextChargeDay);
-            new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+            new DatePickerDialog(this, dialogTheme(), (view, year, month, dayOfMonth) -> {
                 draft.nextChargeDay = Sub.epochDay(year, month + 1, dayOfMonth);
                 draft.anchorDay = dayOfMonth;
                 dateButton.setText(Sub.dateLabel(draft.nextChargeDay));
@@ -1559,7 +1713,7 @@ public class MainActivity extends Activity {
 
         CheckBox trialBox = new CheckBox(this);
         trialBox.setText("Estou em teste grátis (a data acima é o fim do teste)");
-        trialBox.setTextColor(TEXT);
+        styleCheckBox(trialBox);
         trialBox.setTextSize(15);
         trialBox.setChecked(draft.trial);
         trialBox.setPadding(0, dp(12), 0, 0);
@@ -1627,7 +1781,8 @@ public class MainActivity extends Activity {
                 GradientDrawable circle = new GradientDrawable();
                 circle.setShape(GradientDrawable.OVAL);
                 circle.setColor(PALETTE[i]);
-                if (draft.colorIndex == i) circle.setStroke(dp(3), Color.WHITE);
+                if (draft.colorIndex == i) circle.setStroke(dp(3),
+                        lightTheme ? TEXT : Color.WHITE);
                 dot.setBackground(circle);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
                 dot.setLayoutParams(lp);
@@ -2510,31 +2665,46 @@ public class MainActivity extends Activity {
             content.addView(back);
             gap(content, 14);
             switch (settingsPage) {
-                case 0: content.addView(automationCard()); break;
-                case 1: content.addView(cloudCard()); break;
-                case 2: content.addView(backupFileCard()); break;
-                case 3: content.addView(tourCard()); break;
-                case 4: content.addView(updateCard()); break;
+                case 0: content.addView(themeCard()); break;
+                case 1: content.addView(shareCard()); break;
+                case 2: content.addView(biometricCard()); break;
+                case 3: content.addView(automationCard()); break;
+                case 4: content.addView(cloudCard()); break;
+                case 5: content.addView(backupFileCard()); break;
+                case 6: content.addView(tourCard()); break;
+                case 7: content.addView(updateCard()); break;
                 default: content.addView(aboutCard()); break;
             }
             return;
         }
-        content.addView(settingsEntry(0, "Automação",
+        content.addView(settingsEntry(0, "Tema",
+                "Claro, escuro ou do sistema", themeLabel()));
+        content.addView(settingsEntry(1, "Compartilhar resumo",
+                "Texto ou imagem com os totais"));
+        content.addView(settingsEntry(2, "Biometria",
+                "Pedir digital ao abrir o app",
+                store.biometricLock() ? "Ligado" : "Desligado"));
+        content.addView(settingsEntry(3, "Automação",
                 "Notificações do banco e extrato"));
-        content.addView(settingsEntry(1, "Backup na nuvem",
+        content.addView(settingsEntry(4, "Backup na nuvem",
                 "Arquivo no Drive, OneDrive ou Dropbox"));
-        content.addView(settingsEntry(2, "Backup em arquivo",
+        content.addView(settingsEntry(5, "Backup em arquivo",
                 "Exportar e importar"));
-        content.addView(settingsEntry(3, "Tour inicial",
+        content.addView(settingsEntry(6, "Tour inicial",
                 "Rever a apresentação"));
-        content.addView(settingsEntry(4, "Atualizações",
+        content.addView(settingsEntry(7, "Atualizações",
                 "Verificar novas versões"));
-        content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.15.0 · Bmsao"));
+        content.addView(settingsEntry(8, "Sobre",
+                "Renova v1.16.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
                                        String subtitle) {
+        return settingsEntry(page, title, subtitle, null);
+    }
+
+    private LinearLayout settingsEntry(int page, String title,
+                                       String subtitle, String value) {
         LinearLayout card = card();
         LinearLayout line = row();
         LinearLayout left = new LinearLayout(this);
@@ -2543,12 +2713,533 @@ public class MainActivity extends Activity {
         gap(left, 3);
         left.addView(text(subtitle, 13, MUTED, false));
         line.addView(left, weight(1));
-        line.addView(text(">", 20, MUTED, true));
+        if (value != null) {
+            TextView badge = text(value, 13, ACCENT, true);
+            badge.setBackground(rounded(SURFACE2, 999));
+            badge.setPadding(dp(12), dp(7), dp(12), dp(7));
+            line.addView(badge);
+        } else {
+            line.addView(text(">", 20, MUTED, true));
+        }
         card.addView(line);
+        card.setContentDescription(title + ". " + subtitle
+                + (value == null ? "" : ". " + value));
         card.setOnClickListener(v -> { settingsPage = page; showMain(); });
         return card;
     }
 
+
+    // ------------------------------------------------------------ tema
+
+    private String themeLabel() {
+        String mode = store.themeMode();
+        if ("light".equals(mode)) return "Claro";
+        if ("system".equals(mode)) return "Do sistema";
+        return "Escuro";
+    }
+
+    private LinearLayout themeCard() {
+        LinearLayout card = card();
+        card.addView(text("Tema", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Escolha como o Renova aparece. "
+                + "\"Do sistema\" acompanha o tema claro ou escuro "
+                + "do Android.", 14, MUTED, false));
+        gap(card, 16);
+        String[][] options = {
+                {"light", "Claro"}, {"dark", "Escuro"},
+                {"system", "Do sistema"}};
+        List<TextView> chips = new ArrayList<>();
+        for (String[] option : options) {
+            boolean selected = option[0].equals(store.themeMode())
+                    || ("dark".equals(option[0])
+                            && !"light".equals(store.themeMode())
+                            && !"system".equals(store.themeMode()));
+            TextView chip = chip(option[1], selected);
+            chip.setContentDescription("Tema " + option[1]
+                    + (selected ? ", selecionado" : ""));
+            chip.setOnClickListener(v -> {
+                store.setThemeMode(option[0]);
+                applyTheme();
+                tab = 2;
+                settingsPage = 0;
+                showMain();
+            });
+            chips.add(chip);
+        }
+        card.addView(chipRow(chips));
+        return card;
+    }
+
+    // ------------------------------------------------------------ compartilhar
+
+    private LinearLayout shareCard() {
+        LinearLayout card = card();
+        card.addView(text("Compartilhar resumo", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Envie os totais para quem você quiser. "
+                + "Só vai o que está na prévia abaixo: nada de notas "
+                + "nem formas de pagamento.", 14, MUTED, false));
+        gap(card, 14);
+        TextView preview = text(
+                Sub.shareSummary(subs, Sub.today()), 15, TEXT, false);
+        preview.setBackground(roundedStroke(SURFACE2, 16, BORDER));
+        preview.setPadding(dp(16), dp(14), dp(16), dp(14));
+        preview.setTextIsSelectable(true);
+        card.addView(preview);
+        gap(card, 14);
+        Button shareText = button("Compartilhar texto", ACCENT, Color.WHITE);
+        shareText.setLayoutParams(matchWrap());
+        shareText.setOnClickListener(v -> shareSummaryText());
+        card.addView(shareText);
+        gap(card, 10);
+        Button shareImage = button("Compartilhar imagem", SURFACE2, TEXT);
+        shareImage.setLayoutParams(matchWrap());
+        shareImage.setOnClickListener(v -> shareSummaryImage());
+        card.addView(shareImage);
+        return card;
+    }
+
+    private void shareSummaryText() {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Meu resumo no Renova");
+        send.putExtra(Intent.EXTRA_TEXT,
+                Sub.shareSummary(subs, Sub.today()));
+        try {
+            startActivity(Intent.createChooser(send,
+                    "Compartilhar resumo"));
+        } catch (Exception e) {
+            toast("Nenhum app para compartilhar foi encontrado.");
+        }
+    }
+
+    private void shareSummaryImage() {
+        new Thread(() -> {
+            byte[] png = renderShareImage();
+            runOnUiThread(() -> {
+                if (png == null) {
+                    toast("Não consegui gerar a imagem do resumo.");
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Uri uri = saveShareImageToGallery(png);
+                    if (uri == null) {
+                        toast("Não consegui salvar a imagem na galeria.");
+                        return;
+                    }
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try {
+                        startActivity(Intent.createChooser(send,
+                                "Compartilhar resumo"));
+                    } catch (Exception e) {
+                        toast("Imagem salva em Pictures/Renova.");
+                    }
+                } else {
+                    // Android 8/9: sem MediaStore livre, a pessoa
+                    // escolhe onde salvar a imagem.
+                    pendingShareImage = png;
+                    Intent create = new Intent(
+                            Intent.ACTION_CREATE_DOCUMENT);
+                    create.addCategory(Intent.CATEGORY_OPENABLE);
+                    create.setType("image/png");
+                    create.putExtra(Intent.EXTRA_TITLE,
+                            "renova-resumo.png");
+                    try {
+                        startActivityForResult(create, REQ_SHARE_IMAGE);
+                    } catch (Exception e) {
+                        pendingShareImage = null;
+                        toast("Neste Android, compartilhe o texto "
+                                + "ou atualize para o Android 10+ "
+                                + "para enviar a imagem.");
+                    }
+                }
+            });
+        }).start();
+    }
+
+    private Uri saveShareImageToGallery(byte[] png) {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME,
+                "renova-resumo-" + System.currentTimeMillis() + ".png");
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                Environment.DIRECTORY_PICTURES + "/Renova");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) return null;
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) return null;
+            out.write(png);
+        } catch (Exception e) {
+            getContentResolver().delete(uri, null, null);
+            return null;
+        }
+        values.clear();
+        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+        getContentResolver().update(uri, values, null, null);
+        return uri;
+    }
+
+    /** PNG do resumo no tema atual, só com os dados da prévia. */
+    private byte[] renderShareImage() {
+        try {
+            int w = 1080, h = 1350;
+            Bitmap bitmap = Bitmap.createBitmap(
+                    w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(BG);
+            canvas.drawRect(0, 0, w, h, paint);
+            // marca
+            paint.setColor(Color.WHITE);
+            canvas.drawRoundRect(new RectF(72, 72, 168, 168),
+                    28, 28, paint);
+            if (lightTheme) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(3);
+                paint.setColor(BORDER);
+                canvas.drawRoundRect(new RectF(72, 72, 168, 168),
+                        28, 28, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
+            // logo oficial M1, recortada da margem de seguranca
+            Bitmap logo = android.graphics.BitmapFactory.decodeResource(
+                    getResources(), R.drawable.ic_launcher_foreground);
+            if (logo != null) {
+                int side = Math.min(logo.getWidth(), logo.getHeight());
+                int crop = Math.round(side * 0.70f);
+                int start = (side - crop) / 2;
+                canvas.save();
+                android.graphics.Path clip = new android.graphics.Path();
+                clip.addRoundRect(new RectF(72, 72, 168, 168),
+                        28, 28, android.graphics.Path.Direction.CW);
+                canvas.clipPath(clip);
+                canvas.drawBitmap(logo,
+                        new android.graphics.Rect(start, start,
+                                start + crop, start + crop),
+                        new RectF(72, 72, 168, 168), paint);
+                canvas.restore();
+                logo.recycle();
+            }
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setColor(TEXT);
+            paint.setTextSize(54);
+            canvas.drawText("Meu resumo no Renova", 196, 138, paint);
+
+            double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
+            int active = 0;
+            for (Sub s : subs) if (s.status == Sub.ACTIVE) active++;
+            // card do total
+            paint.setColor(SURFACE);
+            canvas.drawRoundRect(new RectF(72, 224, w - 72, 560),
+                    40, 40, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3);
+            paint.setColor(BORDER);
+            canvas.drawRoundRect(new RectF(72, 224, w - 72, 560),
+                    40, 40, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(MUTED);
+            paint.setTextSize(34);
+            canvas.drawText("TOTAL POR MÊS", 120, 300, paint);
+            paint.setColor(TEXT);
+            String totalText = Sub.moneyRounded(monthly);
+            float totalSize = 104;
+            paint.setTextSize(totalSize);
+            while (totalSize > 48
+                    && paint.measureText(totalText) > w - 240) {
+                totalSize -= 8;
+                paint.setTextSize(totalSize);
+            }
+            canvas.drawText(totalText, 120, 420, paint);
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setColor(MUTED);
+            paint.setTextSize(40);
+            canvas.drawText(Sub.moneyRounded(monthly * 12)
+                    + " por ano · " + active
+                    + (active == 1 ? " ativa" : " ativas"), 120, 500, paint);
+
+            int y = 640;
+            Sub next = Sub.nextDue(subs, Sub.today());
+            paint.setColor(TEXT);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(44);
+            canvas.drawText("Próxima cobrança", 72, y, paint);
+            y += 64;
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(42);
+            if (next == null) {
+                paint.setColor(MUTED);
+                canvas.drawText("Nenhuma assinatura ativa.", 72, y, paint);
+                y += 70;
+            } else {
+                paint.setColor(TEXT);
+                String line = next.name + " — "
+                        + Sub.money(next.priceCents);
+                canvas.drawText(ellipsize(paint, line, w - 144),
+                        72, y, paint);
+                y += 58;
+                paint.setColor(MUTED);
+                paint.setTextSize(38);
+                canvas.drawText(Sub.dueLabel(next.daysUntil(Sub.today()))
+                        + ", " + Sub.dateLabel(next.nextChargeDay),
+                        72, y, paint);
+                y += 84;
+            }
+            Map<String, Double> categories = Sub.monthlyByCategory(subs);
+            if (!categories.isEmpty()) {
+                paint.setColor(TEXT);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextSize(44);
+                canvas.drawText("Maiores categorias", 72, y, paint);
+                y += 36;
+                double max = 0;
+                for (double v : categories.values())
+                    max = Math.max(max, v);
+                int shown = 0;
+                for (Map.Entry<String, Double> e
+                        : categories.entrySet()) {
+                    if (shown >= 3) break;
+                    y += 62;
+                    paint.setTypeface(Typeface.DEFAULT);
+                    paint.setTextSize(40);
+                    paint.setColor(TEXT);
+                    canvas.drawText(ellipsize(paint, e.getKey(), 560),
+                            72, y, paint);
+                    String value = Sub.moneyRounded(e.getValue())
+                            + "/mês";
+                    paint.setTextAlign(Paint.Align.RIGHT);
+                    canvas.drawText(value, w - 72, y, paint);
+                    paint.setTextAlign(Paint.Align.LEFT);
+                    y += 26;
+                    paint.setColor(SURFACE2);
+                    canvas.drawRoundRect(new RectF(72, y, w - 72, y + 22),
+                            11, 11, paint);
+                    paint.setColor(PALETTE[shown % PALETTE.length]);
+                    float barW = max > 0
+                            ? (float) ((w - 144) * e.getValue() / max)
+                            : 0;
+                    if (barW > 22)
+                        canvas.drawRoundRect(
+                                new RectF(72, y, 72 + barW, y + 22),
+                                11, 11, paint);
+                    y += 30;
+                    shown++;
+                }
+            }
+            paint.setColor(MUTED);
+            paint.setTypeface(Typeface.DEFAULT);
+            paint.setTextSize(34);
+            canvas.drawText("Feito com o Renova", 72, h - 72, paint);
+            java.io.ByteArrayOutputStream out =
+                    new java.io.ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+            bitmap.recycle();
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String ellipsize(Paint paint, String text, float maxWidth) {
+        if (paint.measureText(text) <= maxWidth) return text;
+        String suffix = "…";
+        int end = text.length();
+        while (end > 0 && paint.measureText(
+                text.substring(0, end) + suffix) > maxWidth) end--;
+        return text.substring(0, end) + suffix;
+    }
+
+    // ------------------------------------------------------------ biometria
+
+    private boolean deviceSecure() {
+        KeyguardManager km = (KeyguardManager)
+                getSystemService(KEYGUARD_SERVICE);
+        return km != null && km.isDeviceSecure();
+    }
+
+    private LinearLayout biometricCard() {
+        LinearLayout card = card();
+        card.addView(text("Biometria", 18, TEXT, true));
+        gap(card, 6);
+        boolean enabled = store.biometricLock();
+        card.addView(text(enabled
+                ? "Bloqueio ligado: o Renova pede sua digital, rosto "
+                        + "ou a senha do aparelho ao abrir."
+                : "Peça sua digital, rosto ou a senha do aparelho "
+                        + "ao abrir o Renova. Fica desligado até "
+                        + "você ligar.", 14, MUTED, false));
+        gap(card, 14);
+        Button toggle = button(enabled
+                ? "Desligar bloqueio" : "Ligar bloqueio",
+                enabled ? SURFACE2 : ACCENT,
+                enabled ? RED : Color.WHITE);
+        toggle.setLayoutParams(matchWrap());
+        toggle.setOnClickListener(v -> toggleBiometricLock(!enabled));
+        card.addView(toggle);
+        return card;
+    }
+
+    private void toggleBiometricLock(boolean enable) {
+        if (!deviceSecure()) {
+            toast("Este aparelho não tem bloqueio de tela. "
+                    + "Defina um PIN, padrão, senha ou biometria "
+                    + "nas configurações do Android e tente de novo.");
+            return;
+        }
+        authenticate(enable ? "Ligar o bloqueio" : "Desligar o bloqueio",
+                "Confirme com biometria ou a senha do aparelho",
+                () -> {
+                    store.setBiometricLock(enable);
+                    toast(enable
+                            ? "Bloqueio ligado. Ele vale na próxima "
+                                    + "abertura do Renova."
+                            : "Bloqueio desligado.");
+                    tab = 2;
+                    settingsPage = 2;
+                    showMain();
+                },
+                () -> toast("Não confirmado. O bloqueio continua "
+                        + (store.biometricLock() ? "ligado." : "desligado.")));
+    }
+
+    private void showLockScreen() {
+        formOpen = false;
+        historyOpen = false;
+        tourOpen = false;
+        LinearLayout root = column(28);
+        root.setBackgroundColor(BG);
+        root.setGravity(Gravity.CENTER);
+        LinearLayout markRow = row();
+        markRow.setGravity(Gravity.CENTER);
+        markRow.addView(brandMark());
+        root.addView(markRow);
+        gap(root, 24);
+        TextView title = text("Renova bloqueado", 28, TEXT, true);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+        gap(root, 10);
+        TextView body = text(deviceSecure()
+                ? "Confirme com sua digital, rosto ou a senha "
+                        + "do aparelho para entrar."
+                : "O bloqueio de tela deste aparelho foi removido. "
+                        + "Você pode entrar e o bloqueio do Renova "
+                        + "será desligado.",
+                16, MUTED, false);
+        body.setGravity(Gravity.CENTER);
+        root.addView(body);
+        gap(root, 28);
+        Button unlock = button(deviceSecure()
+                ? "Desbloquear" : "Entrar e desligar o bloqueio",
+                ACCENT, Color.WHITE);
+        unlock.setLayoutParams(matchWrap());
+        unlock.setOnClickListener(v -> {
+            if (deviceSecure()) promptUnlock();
+            else {
+                store.setBiometricLock(false);
+                unlocked = true;
+                afterUnlock();
+            }
+        });
+        root.addView(unlock);
+        gap(root, 14);
+        lockStatus = text("", 14, MUTED, false);
+        lockStatus.setGravity(Gravity.CENTER);
+        root.addView(lockStatus);
+        setContentView(root);
+    }
+
+    private void promptUnlock() {
+        if (!deviceSecure()) return;
+        authenticate("Desbloquear o Renova",
+                "Confirme com biometria ou a senha do aparelho",
+                () -> {
+                    unlocked = true;
+                    afterUnlock();
+                },
+                () -> {
+                    if (lockStatus != null) lockStatus.setText(
+                            "Não confirmado. Toque em Desbloquear "
+                                    + "para tentar de novo.");
+                });
+    }
+
+    /**
+     * BiometricPrompt (API 28+) com credencial do aparelho como
+     * alternativa; nas APIs 26/27, a tela de confirmacao do sistema.
+     */
+    private void authenticate(String title, String subtitle,
+                              Runnable onSuccess, Runnable onFailure) {
+        if (authInProgress) return;
+        authInProgress = true;
+        authSuccess = onSuccess;
+        authFailure = onFailure;
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.hardware.biometrics.BiometricPrompt.Builder builder =
+                    new android.hardware.biometrics.BiometricPrompt
+                            .Builder(this)
+                            .setTitle(title)
+                            .setSubtitle(subtitle);
+            if (Build.VERSION.SDK_INT >= 30) {
+                builder.setAllowedAuthenticators(
+                        android.hardware.biometrics.BiometricManager
+                                .Authenticators.BIOMETRIC_WEAK
+                                | android.hardware.biometrics
+                                        .BiometricManager
+                                        .Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                builder.setDeviceCredentialAllowed(true);
+            }
+            android.hardware.biometrics.BiometricPrompt prompt =
+                    builder.build();
+            prompt.authenticate(new CancellationSignal(),
+                    getMainExecutor(),
+                    new android.hardware.biometrics.BiometricPrompt
+                            .AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(
+                                android.hardware.biometrics
+                                        .BiometricPrompt
+                                        .AuthenticationResult result) {
+                            finishAuth(true);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(
+                                int errorCode, CharSequence errString) {
+                            finishAuth(false);
+                        }
+                    });
+        } else {
+            KeyguardManager km = (KeyguardManager)
+                    getSystemService(KEYGUARD_SERVICE);
+            Intent intent = km == null ? null
+                    : km.createConfirmDeviceCredentialIntent(
+                            title, subtitle);
+            if (intent == null) {
+                finishAuth(false);
+                return;
+            }
+            try {
+                startActivityForResult(intent, REQ_KEYGUARD);
+            } catch (Exception e) {
+                finishAuth(false);
+            }
+        }
+    }
+
+    private void finishAuth(boolean success) {
+        authInProgress = false;
+        Runnable callback = success ? authSuccess : authFailure;
+        authSuccess = null;
+        authFailure = null;
+        if (callback != null) callback.run();
+    }
 
     // ------------------------------------------------------------ atualizacoes
 
@@ -2577,7 +3268,7 @@ public class MainActivity extends Activity {
         gap(card, 12);
         CheckBox auto = new CheckBox(this);
         auto.setText("Verificar automaticamente (1 vez por dia)");
-        auto.setTextColor(TEXT);
+        styleCheckBox(auto);
         auto.setTextSize(15);
         auto.setChecked(updateAuto());
         auto.setOnCheckedChangeListener((v, checked) ->
@@ -2678,7 +3369,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.15.0", 18, TEXT, true));
+        card.addView(text("Renova v1.16.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
@@ -2773,7 +3464,7 @@ public class MainActivity extends Activity {
         LinearLayout shell = dialogShell();
         shell.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        TextView mark = brandMark();
+        View mark = brandMark();
         LinearLayout markRow = row();
         markRow.setGravity(Gravity.CENTER);
         markRow.addView(mark);
@@ -3244,7 +3935,7 @@ public class MainActivity extends Activity {
         gap(card, 12);
         CheckBox auto = new CheckBox(this);
         auto.setText("Salvar automaticamente ao alterar assinaturas");
-        auto.setTextColor(TEXT);
+        styleCheckBox(auto);
         auto.setTextSize(15);
         auto.setChecked(cloudAuto());
         auto.setOnCheckedChangeListener((v, checked) ->
@@ -3387,6 +4078,33 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_KEYGUARD) {
+            finishAuth(resultCode == RESULT_OK);
+            return;
+        }
+        if (requestCode == REQ_SHARE_IMAGE) {
+            byte[] png = pendingShareImage;
+            pendingShareImage = null;
+            if (resultCode == RESULT_OK && data != null
+                    && data.getData() != null && png != null) {
+                Uri target = data.getData();
+                new Thread(() -> {
+                    boolean ok;
+                    try (OutputStream out = getContentResolver()
+                            .openOutputStream(target)) {
+                        out.write(png);
+                        ok = true;
+                    } catch (Exception e) {
+                        ok = false;
+                    }
+                    boolean done = ok;
+                    runOnUiThread(() -> toast(done
+                            ? "Imagem do resumo salva no local escolhido."
+                            : "Não consegui salvar a imagem."));
+                }).start();
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         // Leitura e analise fora da thread principal: extrato, backup ou
@@ -3438,7 +4156,7 @@ public class MainActivity extends Activity {
                                     + "Ele se atualiza sozinho."
                             : "Não consegui gravar nesse local.");
                     tab = 2;
-                    settingsPage = 1;
+                    settingsPage = 4;
                     showMain();
                 });
             } else if (requestCode == REQ_CLOUD_OPEN) {
@@ -3459,7 +4177,7 @@ public class MainActivity extends Activity {
                     }
                     cloudPut("saf_uri", uri.toString());
                     tab = 2;
-                    settingsPage = 1;
+                    settingsPage = 4;
                     showRestoreChoice(remote,
                             "Backup restaurado do arquivo na nuvem. "
                                     + "Ele continua se atualizando aqui.");

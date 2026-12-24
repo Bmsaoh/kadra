@@ -18,17 +18,47 @@ import android.view.animation.DecelerateInterpolator;
  */
 public class TourArtView extends View {
 
-    private static final int SURFACE = Color.parseColor("#151A24");
-    private static final int SURFACE2 = Color.parseColor("#1C2330");
-    private static final int BORDER = Color.parseColor("#2A3446");
-    private static final int TEXT = Color.parseColor("#F2F5F9");
-    private static final int MUTED = Color.parseColor("#9AA6B5");
-    private static final int ACCENT = Color.parseColor("#8B5CF6");
-    private static final int MINT = Color.parseColor("#34E6AA");
-    private static final int AMBER = Color.parseColor("#F59E0B");
+    private static int SURFACE = Color.parseColor("#151A24");
+    private static int SURFACE2 = Color.parseColor("#1C2330");
+    private static int BORDER = Color.parseColor("#2A3446");
+    private static int TEXT = Color.parseColor("#F2F5F9");
+    private static int MUTED = Color.parseColor("#9AA6B5");
+    private static int ACCENT = Color.parseColor("#8B5CF6");
+    private static int MINT = Color.parseColor("#34E6AA");
+    private static int AMBER = Color.parseColor("#F59E0B");
+    private static int ON_MINT = Color.parseColor("#0B0E14");
     private static final int[] BARS = {
             Color.parseColor("#8B5CF6"), Color.parseColor("#38BDF8"),
             Color.parseColor("#EC4899"), Color.parseColor("#34E6AA")};
+
+    /** Paleta do tour acompanha o tema do app. */
+    public static void applyTheme(boolean light) {
+        if (light) {
+            SURFACE = Color.parseColor("#FFFFFF");
+            SURFACE2 = Color.parseColor("#ECEFF5");
+            BORDER = Color.parseColor("#DCE2EC");
+            TEXT = Color.parseColor("#141A26");
+            MUTED = Color.parseColor("#556274");
+            ACCENT = Color.parseColor("#7C3AED");
+            MINT = Color.parseColor("#0B8A5F");
+            AMBER = Color.parseColor("#B45309");
+            ON_MINT = Color.WHITE;
+            BARS[0] = ACCENT;
+            BARS[3] = MINT;
+        } else {
+            SURFACE = Color.parseColor("#151A24");
+            SURFACE2 = Color.parseColor("#1C2330");
+            BORDER = Color.parseColor("#2A3446");
+            TEXT = Color.parseColor("#F2F5F9");
+            MUTED = Color.parseColor("#9AA6B5");
+            ACCENT = Color.parseColor("#8B5CF6");
+            MINT = Color.parseColor("#34E6AA");
+            AMBER = Color.parseColor("#F59E0B");
+            ON_MINT = Color.parseColor("#0B0E14");
+            BARS[0] = ACCENT;
+            BARS[3] = MINT;
+        }
+    }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int step = 0;
@@ -295,7 +325,7 @@ public class TourArtView extends View {
             float x = cx + dp(62), y = cy + dp(52);
             paint.setColor(MINT);
             canvas.drawCircle(x, y, dp(28) * (0.6f + 0.4f * check), paint);
-            paint.setColor(Color.parseColor("#0B0E14"));
+            paint.setColor(ON_MINT);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);

@@ -405,6 +405,61 @@ public class SubTest {
         eq("orcamento perto", Sub.budgetStatus(8000, 10000), 2);
         eq("orcamento acima", Sub.budgetStatus(10001, 10000), 3);
 
+        // ---------- tema e resumo compartilhavel (dados ficticios) ----------
+        check("tema ausente mantem escuro",
+                !Sub.resolveLightTheme(null, false));
+        check("tema escuro explicito",
+                !Sub.resolveLightTheme("dark", false));
+        check("tema claro explicito",
+                Sub.resolveLightTheme("light", true));
+        check("tema do sistema claro",
+                Sub.resolveLightTheme("system", false));
+        check("tema do sistema escuro",
+                !Sub.resolveLightTheme("system", true));
+        check("tema invalido mantem escuro",
+                !Sub.resolveLightTheme("azul", false));
+
+        Sub shareA = make(60, "Cine Casa", 3000, Sub.MONTHLY,
+                2027, 3, 10, "Streaming", Sub.ACTIVE);
+        shareA.payment = "Forma secreta ficticia";
+        shareA.notes = "Nota secreta ficticia";
+        Sub shareB = make(61, "Musica Livre", 2000, Sub.MONTHLY,
+                2027, 3, 12, "Musica", Sub.ACTIVE);
+        Sub shareC = make(62, "Jogo Arena", 12000, Sub.YEARLY,
+                2027, 9, 1, "Jogos", Sub.ACTIVE);
+        Sub sharePaused = make(63, "Pausada ficticia", 9900, Sub.MONTHLY,
+                2027, 3, 9, "Streaming", Sub.PAUSED);
+        String shared = Sub.shareSummary(
+                new ArrayList<>(Arrays.asList(
+                        shareA, shareB, shareC, sharePaused)),
+                Sub.epochDay(2027, 3, 8));
+        check("resumo mostra total mensal",
+                shared.contains("Total por mês: R$ 60,00"));
+        check("resumo mostra total anual",
+                shared.contains("Total por ano: R$ 720,00"));
+        check("resumo conta so ativas",
+                shared.contains("Assinaturas ativas: 3"));
+        check("resumo mostra proxima cobranca",
+                shared.contains("Próxima cobrança: Cine Casa"));
+        check("resumo mostra maior categoria",
+                shared.contains("- Streaming: R$ 30,00/mês"));
+        check("resumo nao vaza nota", !shared.contains("Nota secreta"));
+        check("resumo nao vaza pagamento",
+                !shared.contains("Forma secreta"));
+        check("resumo ignora pausada",
+                !shared.contains("Pausada ficticia"));
+        String sharedEmpty = Sub.shareSummary(
+                new ArrayList<Sub>(), Sub.epochDay(2027, 3, 8));
+        check("resumo vazio sem proxima",
+                sharedEmpty.contains("Nenhuma assinatura ativa.")
+                        && sharedEmpty.contains("R$ 0,00"));
+        java.util.Map<String, Double> byCategory = Sub.monthlyByCategory(
+                new ArrayList<>(Arrays.asList(shareA, shareB, sharePaused)));
+        eq("categoria maior primeiro",
+                byCategory.keySet().iterator().next(), "Streaming");
+        check("categoria ignora pausada",
+                Math.abs(byCategory.get("Streaming") - 3000) < 0.01);
+
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
     }

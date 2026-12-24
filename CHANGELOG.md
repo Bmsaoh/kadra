@@ -4,6 +4,25 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.0] — 2026-12-24
+
+### Adicionado
+
+- Tema claro, escuro ou do sistema em Ajustes → Tema, aplicado no
+  app inteiro. Quem já usa continua no escuro até trocar.
+- Compartilhar resumo em Ajustes: prévia do texto e envio como
+  texto ou imagem com total por mês e por ano, assinaturas ativas,
+  próxima cobrança e maiores categorias. Notas e formas de
+  pagamento não entram no resumo.
+- Bloqueio opcional por biometria em Ajustes → Biometria: ao abrir
+  o Renova, pede digital, rosto ou a senha do aparelho. Ligar e
+  desligar também pedem confirmação.
+
+### Alterado
+
+- A imagem de compartilhamento e o tour inicial agora mostram a
+  logo oficial do Renova, a mesma do ícone do app.
+
 ## [1.15.0] — 2026-12-24
 
 ### Adicionado

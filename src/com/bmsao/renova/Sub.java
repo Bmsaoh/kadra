@@ -551,6 +551,79 @@ public class Sub {
         return sorted;
     }
 
+    /** Total mensal equivalente agrupado por categoria. */
+    public static Map<String, Double> monthlyByCategory(List<Sub> subs) {
+        Map<String, Double> totals = new LinkedHashMap<>();
+        for (Sub s : subs) {
+            if (s.status != ACTIVE) continue;
+            String category = s.category == null
+                    || s.category.trim().isEmpty()
+                    ? "Outros" : s.category.trim();
+            Double current = totals.get(category);
+            totals.put(category,
+                    (current == null ? 0 : current) + s.monthlyCents());
+        }
+        List<Map.Entry<String, Double>> entries =
+                new ArrayList<>(totals.entrySet());
+        Collections.sort(entries,
+                (a, b) -> Double.compare(b.getValue(), a.getValue()));
+        Map<String, Double> sorted = new LinkedHashMap<>();
+        for (Map.Entry<String, Double> e : entries)
+            sorted.put(e.getKey(), e.getValue());
+        return sorted;
+    }
+
+    /**
+     * Tema claro vale? "light" sempre, "system" segue o aparelho e
+     * qualquer outro valor (inclusive ausencia) mantem o escuro.
+     */
+    public static boolean resolveLightTheme(String mode,
+                                            boolean systemNight) {
+        if ("light".equals(mode)) return true;
+        if ("system".equals(mode)) return !systemNight;
+        return false;
+    }
+
+    /**
+     * Resumo compartilhavel: so totais, quantidade de ativas, proxima
+     * cobranca e maiores categorias. Notas e formas de pagamento
+     * nunca entram.
+     */
+    public static String shareSummary(List<Sub> subs, long today) {
+        double monthly = totalMonthlyCents(subs, ACTIVE);
+        int active = 0;
+        for (Sub s : subs) if (s.status == ACTIVE) active++;
+        StringBuilder sb = new StringBuilder();
+        sb.append("Meu resumo no Renova\n");
+        sb.append("Total por mês: ").append(moneyRounded(monthly))
+                .append("\n");
+        sb.append("Total por ano: ").append(moneyRounded(monthly * 12))
+                .append("\n");
+        sb.append("Assinaturas ativas: ").append(active).append("\n");
+        Sub next = nextDue(subs, today);
+        if (next == null) {
+            sb.append("Nenhuma assinatura ativa.");
+            return sb.toString();
+        }
+        sb.append("Próxima cobrança: ").append(next.name)
+                .append(" — ").append(money(next.priceCents))
+                .append(" (").append(dueLabel(next.daysUntil(today)))
+                .append(", ").append(dateLabel(next.nextChargeDay))
+                .append(")\n");
+        Map<String, Double> categories = monthlyByCategory(subs);
+        if (!categories.isEmpty()) {
+            sb.append("Maiores categorias:");
+            int shown = 0;
+            for (Map.Entry<String, Double> e : categories.entrySet()) {
+                if (shown++ >= 3) break;
+                sb.append("\n- ").append(e.getKey()).append(": ")
+                        .append(moneyRounded(e.getValue()))
+                        .append("/mês");
+            }
+        }
+        return sb.toString();
+    }
+
     /** 0 sem orcamento, 1 dentro, 2 perto do limite, 3 acima. */
     public static int budgetStatus(double monthlyCents, long budgetCents) {
         if (budgetCents <= 0) return 0;

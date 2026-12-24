@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-199%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~121%20KB-151A24)
+![Tests](https://img.shields.io/badge/tests-216%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~129%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~121 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~129 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
@@ -64,7 +64,10 @@ their server. Renova goes the other way:
 | **Widget** | Next three charges and monthly total on the home screen; tapping a charge opens its details |
 | **Intro tour** | On first launch the app asks if you want a 5-step animated tour; skippable and replayable in Settings |
 | **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings) |
-| **Interface** | Violet/mint dark theme, fluid animations with haptics, respects Android's "remove animations" setting |
+| **Theme** | Light, dark or system in Settings, across the whole app |
+| **Share summary** | Preview and send as text or image with totals, next charge and top categories, without notes or payment methods |
+| **Biometrics** | Optional lock when opening the app, with fingerprint, face or the device credential |
+| **Interface** | Violet/mint identity, fluid animations with haptics, respects Android's "remove animations" setting |
 
 ## How automation works
 
@@ -112,8 +115,8 @@ flowchart LR
   device**, and Android's automatic backup is disabled.
 - Notification reading is optional, authorized by you, and restricted to
   known banking apps — filtering by package happens before any text is read.
-- Permissions: notifications (reminders), boot (rescheduling reminders)
-  and internet (update check only).
+- Permissions: notifications (reminders), boot (rescheduling reminders),
+  internet (update check only) and biometrics (optional app lock).
 
 ## Install
 
@@ -152,7 +155,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 199 tests, also run in
+Android dependency, tested directly on the JVM — 216 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 

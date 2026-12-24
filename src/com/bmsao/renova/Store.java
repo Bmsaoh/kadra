@@ -13,6 +13,8 @@ public class Store {
     private static final String KEY_NEXT_ID = "next_id";
     private static final String KEY_TOUR_SEEN = "tour_seen";
     private static final String KEY_BUDGET_CENTS = "monthly_budget_cents";
+    private static final String KEY_THEME_MODE = "theme_mode";
+    private static final String KEY_BIOMETRIC_LOCK = "biometric_lock";
 
     private final SharedPreferences prefs;
 
@@ -47,6 +49,24 @@ public class Store {
 
     public void setBudgetCents(long cents) {
         prefs.edit().putLong(KEY_BUDGET_CENTS, Math.max(0, cents)).apply();
+    }
+
+    /** "light", "dark" ou "system"; ausente = escuro (padrao antigo). */
+    public String themeMode() {
+        return prefs.getString(KEY_THEME_MODE, "dark");
+    }
+
+    public void setThemeMode(String mode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode).apply();
+    }
+
+    /** Bloqueio por biometria/credencial ao abrir; desligado padrao. */
+    public boolean biometricLock() {
+        return prefs.getBoolean(KEY_BIOMETRIC_LOCK, false);
+    }
+
+    public void setBiometricLock(boolean enabled) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK, enabled).apply();
     }
 
     public long nextId() {

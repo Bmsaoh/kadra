@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-199%20passando-34E6AA)
-![Tamanho](https://img.shields.io/badge/APK-~121%20KB-151A24)
+![Testes](https://img.shields.io/badge/testes-216%20passando-34E6AA)
+![Tamanho](https://img.shields.io/badge/APK-~129%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -45,7 +45,7 @@ num servidor. O Renova faz o caminho inverso:
 | --- | --- |
 | **Você manda nos dados** | Sem servidor próprio e sem conta obrigatória. Suas assinaturas ficam no celular — e, se você quiser, uma cópia na sua nuvem. |
 | **Automação gratuita** | Detecta cobranças lendo as notificações dos apps do seu banco (com a sua autorização) e importando extratos OFX/CSV. |
-| **Leve de verdade** | APK de ~121 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
+| **Leve de verdade** | APK de ~129 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
 
 ## Funcionalidades
 
@@ -65,7 +65,10 @@ num servidor. O Renova faz o caminho inverso:
 | **Widget** | Próximas três cobranças e total por mês na tela inicial; tocar numa cobrança abre os detalhes |
 | **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 5 passos; dá para pular e rever em Ajustes |
 | **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes) |
-| **Interface** | Tema escuro violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
+| **Tema** | Claro, escuro ou do sistema em Ajustes, no app inteiro |
+| **Compartilhar resumo** | Prévia e envio como texto ou imagem com totais, próxima cobrança e maiores categorias, sem notas nem formas de pagamento |
+| **Biometria** | Bloqueio opcional ao abrir o app, com digital, rosto ou senha do aparelho |
+| **Interface** | Identidade violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
 
 ## Como a automação funciona
 
@@ -116,8 +119,9 @@ flowchart LR
 - A leitura de notificações é opcional, autorizada por você, e restrita a
   apps bancários conhecidos — o filtro por pacote acontece antes de qualquer
   texto ser lido.
-- Permissões: notificações (lembretes), boot (reagendar lembretes) e
-  internet.
+- Permissões: notificações (lembretes), boot (reagendar lembretes),
+  internet (verificador de atualizações) e biometria (bloqueio
+  opcional ao abrir).
 
 ## Instalação
 
@@ -157,7 +161,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 199 testes, rodados também no
+Android, e é testada direto na JVM — 216 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
