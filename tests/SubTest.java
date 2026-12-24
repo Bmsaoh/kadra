@@ -215,6 +215,103 @@ public class SubTest {
         Sub backH = Sub.fromJson(Sub.toJson(one)).get(0);
         check("historico no backup", backH.paymentHistory().size() == 2);
 
+        // ---------- historico completo ----------
+        eq("voltar mensal mantem ancora",
+                Sub.retreat(Sub.epochDay(2027, 3, 31), Sub.MONTHLY, 31),
+                Sub.epochDay(2027, 2, 28));
+        eq("voltar anual bissexto",
+                Sub.retreat(Sub.epochDay(2029, 2, 28), Sub.YEARLY, 29),
+                Sub.epochDay(2028, 2, 29));
+
+        Sub manual = make(30, "Servico ficticio", 1234, Sub.MONTHLY,
+                2027, 4, 9, "Outros", Sub.ACTIVE);
+        check("pagamento manual aceito",
+                manual.addManualPayment(Sub.epochDay(2027, 3, 9), 1234));
+        check("pagamento manual antigo entra ordenado",
+                manual.addManualPayment(Sub.epochDay(2027, 2, 9), 1111));
+        check("pagamento manual zero recusado",
+                !manual.addManualPayment(Sub.epochDay(2027, 1, 9), 0));
+        eq("manual conta pagamentos", manual.paymentsCount, 2);
+        eq("manual soma total", manual.totalPaidCents, 2345L);
+        eq("manual nao muda vencimento", manual.nextChargeDay,
+                Sub.epochDay(2027, 4, 9));
+        eq("manual ordena por data", manual.paymentHistory().get(0)[1], 1111L);
+        eq("manual ultimo pagamento", manual.lastPaidDay,
+                Sub.epochDay(2027, 3, 9));
+
+        check("editar lancamento",
+                manual.updatePayment(0, Sub.epochDay(2026, 12, 9), 1010));
+        eq("editar ajusta total", manual.totalPaidCents, 2244L);
+        eq("editar mantem ordem", manual.paymentHistory().get(0)[0],
+                Sub.epochDay(2026, 12, 9));
+        check("editar indice invalido recusado",
+                !manual.updatePayment(9, Sub.epochDay(2026, 1, 1), 100));
+        List<long[]> byYear = manual.paymentsByYear();
+        eq("anos em ordem decrescente", byYear.get(0)[0], 2027L);
+        eq("total do ano recente", byYear.get(0)[1], 1234L);
+        eq("total do ano anterior", byYear.get(1)[1], 1010L);
+        eq("quantidade do ano anterior", byYear.get(1)[2], 1L);
+        check("variacao percentual do preco",
+                Math.abs(manual.priceChangePercent()
+                        - (1234 - 1010) * 100.0 / 1010) < 0.001);
+
+        check("excluir lancamento", manual.removePayment(1));
+        eq("excluir ajusta contagem", manual.paymentsCount, 1);
+        eq("excluir ajusta total", manual.totalPaidCents, 1010L);
+        eq("excluir recalcula ultimo", manual.lastPaidDay,
+                Sub.epochDay(2026, 12, 9));
+        check("excluir indice invalido recusado", !manual.removePayment(4));
+
+        Sub undo = make(31, "Teste ficticio", 1500, Sub.MONTHLY,
+                2027, 5, 14, "Outros", Sub.ACTIVE);
+        undo.trial = true;
+        undo.addManualPayment(Sub.epochDay(2027, 4, 14), 1400);
+        undo.markPaid(Sub.epochDay(2027, 5, 14));
+        eq("antes de desfazer avanca", undo.nextChargeDay,
+                Sub.epochDay(2027, 6, 14));
+        Sub undoBackup = Sub.fromJson(Sub.toJson(
+                new ArrayList<>(Arrays.asList(undo)))).get(0);
+        check("backup mantem desfazer", undoBackup.undoMarkPaidAvailable);
+        check("desfazer marcar como paga", undoBackup.undoLastMarkPaid());
+        eq("desfazer restaura vencimento", undoBackup.nextChargeDay,
+                Sub.epochDay(2027, 5, 14));
+        check("desfazer restaura teste gratis", undoBackup.trial);
+        eq("desfazer restaura contagem", undoBackup.paymentsCount, 1);
+        eq("desfazer restaura total", undoBackup.totalPaidCents, 1400L);
+        eq("desfazer restaura ultimo", undoBackup.lastPaidDay,
+                Sub.epochDay(2027, 4, 14));
+        check("desfazer nao repete", !undoBackup.undoLastMarkPaid());
+
+        Sub manualClearsUndo = make(32, "Outro ficticio", 1800,
+                Sub.MONTHLY, 2027, 7, 3, "Outros", Sub.ACTIVE);
+        manualClearsUndo.markPaid(Sub.epochDay(2027, 7, 3));
+        manualClearsUndo.addManualPayment(Sub.epochDay(2027, 6, 3), 1700);
+        check("manual limpa desfazer antigo",
+                !manualClearsUndo.undoMarkPaidAvailable);
+
+        Sub legacy = make(33, "Antigo ficticio", 2000, Sub.MONTHLY,
+                2027, 8, 20, "Outros", Sub.ACTIVE);
+        legacy.paymentsCount = 3;
+        legacy.totalPaidCents = 5700;
+        legacy.lastPaidDay = Sub.epochDay(2027, 7, 20);
+        legacy.recordPayment(Sub.epochDay(2027, 6, 20), 1900);
+        Sub legacyBack = Sub.fromJson(Sub.toJson(
+                new ArrayList<>(Arrays.asList(legacy)))).get(0);
+        eq("legado sem detalhe", legacyBack.paymentsWithoutDetail(), 2);
+        legacyBack.addManualPayment(Sub.epochDay(2027, 5, 20), 1800);
+        eq("legado preserva ultimo conhecido", legacyBack.lastPaidDay,
+                Sub.epochDay(2027, 7, 20));
+        eq("legado continua sem detalhe", legacyBack.paymentsWithoutDetail(), 2);
+
+        Sub capped = new Sub();
+        long firstDay = Sub.epochDay(2020, 1, 1);
+        for (int i = 0; i < Sub.MAX_PAYMENT_HISTORY + 1; i++)
+            capped.recordPayment(firstDay + i, 100);
+        eq("historico detalhado tem limite",
+                capped.paymentHistory().size(), Sub.MAX_PAYMENT_HISTORY);
+        eq("limite descarta o mais antigo",
+                capped.paymentHistory().get(0)[0], firstDay + 1);
+
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
     }

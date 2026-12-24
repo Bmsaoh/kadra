@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-99%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~97%20KB-151A24)
+![Tests](https://img.shields.io/badge/tests-174%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~105%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -30,7 +30,7 @@ charge is due, and get reminded beforehand — with free automatic charge
 detection and no server.
 
 <div align="center">
-<img src="docs/preview.svg" alt="Illustrative preview of Renova's Home, Summary and Automation screens" width="92%">
+<img src="docs/preview.svg" alt="Illustrative preview of Renova's Subscriptions, Summary and Payment history screens" width="92%">
 <br>
 <sub>Illustrative interface preview with sample data. The app UI is in Portuguese.</sub>
 </div>
@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~97 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~105 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
@@ -53,7 +53,8 @@ their server. Renova goes the other way:
 | **Entries** | Name, amount, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, icon and notes |
 | **Icons** | Initial letter, 20 hand-drawn symbols (play, music, game, movie, cloud, home, car, pet...) or a custom photo from the gallery |
 | **Overview** | Monthly and yearly totals, charges due in the next 30 days, next charge highlighted |
-| **Mark as paid** | Records the payment in the history and advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) |
+| **Mark as paid** | Records the payment in the history, advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31), and can be undone |
+| **Full payment history** | Add earlier payments, edit or delete entries, and see everything grouped by year with yearly totals and price change since the first entry |
 | **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before; rescheduled on boot |
 | **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
 | **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category with bars |
@@ -150,7 +151,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 135 tests, also run in
+Android dependency, tested directly on the JVM — 174 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 
@@ -174,6 +175,7 @@ java -cp /tmp/renova-test UpdateTest
 - [x] Fixed signing key for releases (update in place without reinstalling)
 - [x] More preset icon symbols
 - [x] Dialog growing from the tapped card
+- [x] Full payment history
 
 Version history in [CHANGELOG.md](CHANGELOG.md). Want to help? See
 [CONTRIBUTING.md](CONTRIBUTING.md).

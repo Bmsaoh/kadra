@@ -4,6 +4,19 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.13.0] — 2026-12-24
+
+### Adicionado
+
+- Histórico completo de pagamentos por assinatura: registrar
+  pagamentos anteriores, editar ou excluir lançamentos, ver todos
+  agrupados por ano com total anual e variação de preço desde o
+  primeiro lançamento.
+- Desfazer o último "marcar como paga", restaurando o lançamento,
+  os totais, a próxima data de cobrança e o teste grátis anterior.
+- O histórico detalhado passou a guardar até 600 lançamentos e o
+  estado do desfazer também vai no backup.
+
 ## [1.12.0] — 2026-12-23
 
 ### Adicionado

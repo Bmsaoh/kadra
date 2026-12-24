@@ -99,6 +99,8 @@ public class MainActivity extends Activity {
     private int sort = Sub.SORT_DUE;
     private String query = "";
     private boolean formOpen = false;
+    private boolean historyOpen = false;
+    private long historySubId = -1;
     private boolean tourOpen = false;
     private final android.os.Handler autoSyncHandler =
             new android.os.Handler(android.os.Looper.getMainLooper());
@@ -127,6 +129,10 @@ public class MainActivity extends Activity {
         if (tourOpen) {
             if (tourStep > 0) showTour(Tour.prev(tourStep), -1);
             else finishTour(false);
+        } else if (historyOpen) {
+            Sub s = byId(historySubId);
+            showMain();
+            if (s != null) showDetail(s);
         } else if (formOpen) showMain();
         else if (tab == 2 && settingsPage >= 0) {
             settingsPage = -1;
@@ -429,6 +435,7 @@ public class MainActivity extends Activity {
 
     private void showMain() {
         formOpen = false;
+        historyOpen = false;
         tourOpen = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -699,12 +706,13 @@ public class MainActivity extends Activity {
         s.markPaid(Sub.today());
         persist();
         toast(s.name + " paga. Próxima cobrança em "
-                + Sub.dateLabel(s.nextChargeDay) + ".");
+                + Sub.dateLabel(s.nextChargeDay)
+                + ". Para desfazer, abra o histórico dela.");
         showMain();
     }
 
     /** Casca de dialogo no visual do app (superficie escura, cantos 24). */
-    private AlertDialog styledDialog(LinearLayout content) {
+    private AlertDialog styledDialog(View content) {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(content).create();
         if (dialog.getWindow() != null) {
@@ -745,6 +753,27 @@ public class MainActivity extends Activity {
         LinearLayout shell = column(24);
         shell.setBackground(roundedStroke(SURFACE, 24, BORDER));
         return shell;
+    }
+
+    /** Dialogo rolavel para telas pequenas e fontes grandes. */
+    private ScrollView scrollableDialogContent(LinearLayout shell) {
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, heightSpec);
+                int maxHeight = Math.round(getResources()
+                        .getDisplayMetrics().heightPixels * 0.88f);
+                if (getMeasuredHeight() > maxHeight)
+                    setMeasuredDimension(getMeasuredWidth(), maxHeight);
+            }
+        };
+        scroll.setFillViewport(true);
+        scroll.setBackground(roundedStroke(SURFACE, 24, BORDER));
+        shell.setBackground(null);
+        scroll.addView(shell, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
     }
 
     private LinearLayout infoRow(String label, String value, int valueColor) {
@@ -808,17 +837,71 @@ public class MainActivity extends Activity {
         shell.addView(infoRow("Pagamentos registrados",
                 String.valueOf(s.paymentsCount), TEXT));
         shell.addView(infoRow("Total já pago", Sub.money(s.totalPaidCents), MINT));
+        final AlertDialog[] holder = new AlertDialog[1];
         java.util.List<long[]> history = s.paymentHistory();
-        if (!history.isEmpty()) {
-            gap(shell, 10);
-            shell.addView(text("HISTÓRICO DE PAGAMENTOS", 12, MUTED, true));
+        gap(shell, 14);
+        shell.addView(divider());
+        gap(shell, 12);
+        TextView historyTitle = text("HISTÓRICO DE PAGAMENTOS", 12, MUTED, true);
+        historyTitle.setLetterSpacing(0.08f);
+        shell.addView(historyTitle);
+        if (history.isEmpty()) {
+            gap(shell, 6);
+            shell.addView(text("Nenhum lançamento detalhado ainda. "
+                    + "Registre pagamentos anteriores para completar "
+                    + "o histórico.", 14, MUTED, false));
+        } else {
             int shown = 0;
-            for (int i = history.size() - 1; i >= 0 && shown < 6; i--, shown++) {
+            for (int i = history.size() - 1; i >= 0 && shown < 4; i--, shown++) {
                 long[] pay = history.get(i);
                 shell.addView(infoRow(Sub.dateLabel(pay[0]),
                         Sub.money(pay[1]), TEXT));
             }
+            double change = s.priceChangePercent();
+            if (!Double.isNaN(change)) {
+                long first = history.get(0)[1];
+                long current = history.size() > 1
+                        ? history.get(history.size() - 1)[1] : s.priceCents;
+                shell.addView(infoRow("Variação desde o 1º lançamento",
+                        percentLabel(change), change > 0 ? AMBER : MINT));
+                shell.addView(text(Sub.money(first) + " → "
+                        + Sub.money(current), 13, MUTED, false));
+            }
         }
+        if (s.paymentsWithoutDetail() > 0) {
+            gap(shell, 6);
+            shell.addView(text(s.paymentsWithoutDetail()
+                    + (s.paymentsWithoutDetail() == 1
+                            ? " pagamento antigo entra" : " pagamentos antigos entram")
+                    + " no total, sem lançamento detalhado.", 13, MUTED, false));
+        }
+        gap(shell, 12);
+        if (s.undoMarkPaidAvailable) {
+            Button undo = button("Desfazer último pagamento", SURFACE2, AMBER);
+            undo.setLayoutParams(matchWrap());
+            undo.setOnClickListener(v -> {
+                dismissAnimated(holder[0]);
+                confirmUndoMarkPaid(s, () -> showDetail(s));
+            });
+            shell.addView(undo);
+            gap(shell, 10);
+        }
+        Button addPayment = button("Registrar pagamento anterior",
+                SURFACE2, MINT);
+        addPayment.setLayoutParams(matchWrap());
+        addPayment.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            showPaymentEditor(s, -1, () -> showDetail(s));
+        });
+        shell.addView(addPayment);
+        gap(shell, 10);
+        Button fullHistory = button("Ver histórico completo", SURFACE2, TEXT);
+        fullHistory.setLayoutParams(matchWrap());
+        fullHistory.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            showHistory(s);
+        });
+        shell.addView(fullHistory);
         if (s.lastPaidDay >= 0)
             shell.addView(infoRow("Último pagamento",
                     Sub.dateLabel(s.lastPaidDay), TEXT));
@@ -828,7 +911,6 @@ public class MainActivity extends Activity {
         }
 
         gap(shell, 20);
-        final AlertDialog[] holder = new AlertDialog[1];
         if (s.status == Sub.ACTIVE) {
             Button paid = button("Marcar como paga", ACCENT, Color.WHITE);
             paid.setLayoutParams(matchWrap());
@@ -848,7 +930,404 @@ public class MainActivity extends Activity {
         actions.addView(close, weight(1));
         shell.addView(actions);
 
-        holder[0] = styledDialog(shell);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    private String percentLabel(double percent) {
+        String sign = percent > 0 ? "+" : "";
+        return sign + String.format(new java.util.Locale("pt", "BR"),
+                "%.1f%%", percent);
+    }
+
+    private String moneyInputText(long cents) {
+        return String.format(java.util.Locale.ROOT, "%.2f", cents / 100.0)
+                .replace('.', ',');
+    }
+
+    private long defaultManualPaymentDay(Sub s) {
+        long today = Sub.today();
+        java.util.List<long[]> history = s.paymentHistory();
+        long candidate;
+        if (!history.isEmpty()) {
+            // Ao completar o passado, sugere um ciclo antes do
+            // lancamento mais antigo que ja existe.
+            candidate = Sub.retreat(history.get(0)[0], s.cycle, s.anchorDay);
+        } else {
+            candidate = Sub.retreat(s.nextChargeDay, s.cycle, s.anchorDay);
+        }
+        return Math.min(candidate, today);
+    }
+
+    /** Tela com todos os lancamentos detalhados, agrupados por ano. */
+    private void showHistory(Sub s) {
+        formOpen = false;
+        tourOpen = false;
+        historyOpen = true;
+        historySubId = s.id;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        LinearLayout header = column(20);
+        header.setPadding(dp(20), dp(20), dp(20), dp(8));
+        header.addView(headerBlock("Histórico de pagamentos", s.name));
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout content = column(20);
+        content.setPadding(dp(20), dp(8), dp(20), dp(20));
+        scroll.addView(content);
+        root.addView(scroll);
+
+        java.util.List<long[]> history = s.paymentHistory();
+        LinearLayout summary = card();
+        summary.addView(infoRow("Total já pago",
+                Sub.money(s.totalPaidCents), MINT));
+        summary.addView(infoRow("Pagamentos registrados",
+                String.valueOf(s.paymentsCount), TEXT));
+        summary.addView(infoRow("Lançamentos detalhados",
+                String.valueOf(history.size()), TEXT));
+        double change = s.priceChangePercent();
+        if (!history.isEmpty() && !Double.isNaN(change)) {
+            long first = history.get(0)[1];
+            long current = history.size() > 1
+                    ? history.get(history.size() - 1)[1] : s.priceCents;
+            summary.addView(infoRow("Variação desde o 1º lançamento",
+                    percentLabel(change), change > 0 ? AMBER : MINT));
+            summary.addView(text(Sub.money(first) + " → "
+                    + Sub.money(current), 13, MUTED, false));
+        }
+        if (s.paymentsWithoutDetail() > 0) {
+            gap(summary, 8);
+            summary.addView(text(s.paymentsWithoutDetail()
+                    + (s.paymentsWithoutDetail() == 1
+                            ? " pagamento antigo entra" : " pagamentos antigos entram")
+                    + " no total, mas não tem lançamento detalhado "
+                    + "para mostrar por ano.", 13, MUTED, false));
+        }
+        content.addView(summary);
+
+        Button addPayment = button("Registrar pagamento anterior",
+                ACCENT, Color.WHITE);
+        addPayment.setLayoutParams(matchWrap());
+        addPayment.setOnClickListener(v ->
+                showPaymentEditor(s, -1, () -> showHistory(s)));
+        content.addView(addPayment);
+        gap(content, 10);
+
+        if (s.undoMarkPaidAvailable) {
+            Button undo = button("Desfazer último pagamento",
+                    SURFACE2, AMBER);
+            undo.setLayoutParams(matchWrap());
+            undo.setOnClickListener(v ->
+                    confirmUndoMarkPaid(s, () -> showHistory(s)));
+            content.addView(undo);
+            gap(content, 10);
+        }
+
+        if (history.isEmpty()) {
+            LinearLayout empty = card();
+            empty.addView(text("Nenhum lançamento detalhado ainda",
+                    17, TEXT, true));
+            gap(empty, 6);
+            empty.addView(text("Use “Registrar pagamento anterior” para "
+                    + "lançar cobranças que já aconteceram. Isso não muda "
+                    + "a próxima data de cobrança.", 14, MUTED, false));
+            content.addView(empty);
+        } else {
+            // Indices da lista ordenada, para editar/excluir o item certo
+            // mesmo exibindo do mais recente para o mais antigo.
+            java.util.Map<Integer, List<Integer>> indexesByYear =
+                    new java.util.TreeMap<>(
+                            java.util.Collections.reverseOrder());
+            for (int i = 0; i < history.size(); i++) {
+                int year = Sub.ymd(history.get(i)[0])[0];
+                List<Integer> indexes = indexesByYear.get(year);
+                if (indexes == null) {
+                    indexes = new ArrayList<>();
+                    indexesByYear.put(year, indexes);
+                }
+                indexes.add(i);
+            }
+
+            for (long[] yearTotal : s.paymentsByYear()) {
+                int year = (int) yearTotal[0];
+                LinearLayout yearCard = card();
+                LinearLayout yearHead = row();
+                yearHead.addView(text(String.valueOf(year), 19, TEXT, true),
+                        weight(1));
+                LinearLayout yearValues = new LinearLayout(this);
+                yearValues.setOrientation(LinearLayout.VERTICAL);
+                yearValues.setGravity(Gravity.END);
+                TextView yearAmount = text(Sub.money(yearTotal[1]),
+                        17, MINT, true);
+                yearAmount.setGravity(Gravity.END);
+                yearValues.addView(yearAmount);
+                TextView yearCount = text(yearTotal[2]
+                        + (yearTotal[2] == 1 ? " pagamento" : " pagamentos"),
+                        12, MUTED, false);
+                yearCount.setGravity(Gravity.END);
+                yearValues.addView(yearCount);
+                yearHead.addView(yearValues);
+                yearCard.addView(yearHead);
+                gap(yearCard, 8);
+                yearCard.addView(divider());
+
+                List<Integer> indexes = indexesByYear.get(year);
+                if (indexes != null) {
+                    for (int pos = indexes.size() - 1; pos >= 0; pos--) {
+                        int index = indexes.get(pos);
+                        long[] pay = history.get(index);
+                        LinearLayout line = row();
+                        line.setPadding(0, dp(6), 0, dp(6));
+                        LinearLayout labels = new LinearLayout(this);
+                        labels.setOrientation(LinearLayout.VERTICAL);
+                        labels.addView(text(Sub.dateLabel(pay[0]),
+                                15, TEXT, true));
+                        labels.addView(text(Sub.money(pay[1]),
+                                14, MUTED, false));
+                        line.addView(labels, weight(1));
+                        Button edit = button("Editar", SURFACE2, TEXT);
+                        edit.setContentDescription("Editar pagamento de "
+                                + Sub.dateLabel(pay[0]) + ", "
+                                + Sub.money(pay[1]));
+                        edit.setOnClickListener(v -> showPaymentEditor(
+                                s, index, () -> showHistory(s)));
+                        line.addView(edit);
+                        yearCard.addView(line);
+                        if (pos > 0) yearCard.addView(divider());
+                    }
+                }
+                content.addView(yearCard);
+            }
+        }
+
+        LinearLayout footer = column(20);
+        footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setLayoutParams(matchWrap());
+        back.setOnClickListener(v -> {
+            showMain();
+            showDetail(s);
+        });
+        footer.addView(back);
+        root.addView(footer);
+
+        setContentView(root);
+        if (!reducedMotion()) {
+            content.setAlpha(0f);
+            content.setTranslationY(dp(18));
+            content.animate().alpha(1f).translationY(0f)
+                    .setDuration(260).setInterpolator(EASE_OUT).start();
+        }
+    }
+
+    /**
+     * Registra ou edita um lancamento. index -1 cria um pagamento
+     * anterior; qualquer fechamento volta para a tela de origem.
+     */
+    private void showPaymentEditor(Sub s, int index, Runnable afterClose) {
+        java.util.List<long[]> history = s.paymentHistory();
+        boolean editing = index >= 0 && index < history.size();
+        final long[] selectedDay = {editing
+                ? history.get(index)[0] : defaultManualPaymentDay(s)};
+        long initialCents = editing ? history.get(index)[1] : s.priceCents;
+
+        LinearLayout shell = dialogShell();
+        shell.addView(text(editing ? "Editar pagamento"
+                : "Registrar pagamento anterior", 20, TEXT, true));
+        gap(shell, 6);
+        shell.addView(text(editing
+                ? "Ajuste a data ou o valor deste lançamento."
+                : "Lance uma cobrança que já aconteceu. A próxima data "
+                        + "de cobrança não muda.", 14, MUTED, false));
+
+        shell.addView(label("Data do pagamento"));
+        Button dateButton = button(Sub.dateLabel(selectedDay[0]),
+                SURFACE2, TEXT);
+        dateButton.setLayoutParams(matchWrap());
+        dateButton.setContentDescription("Data do pagamento: "
+                + Sub.dateLabel(selectedDay[0]));
+        dateButton.setOnClickListener(v -> {
+            int[] p = Sub.ymd(selectedDay[0]);
+            DatePickerDialog picker = new DatePickerDialog(this,
+                    (view, year, month, dayOfMonth) -> {
+                        selectedDay[0] = Sub.epochDay(
+                                year, month + 1, dayOfMonth);
+                        dateButton.setText(Sub.dateLabel(selectedDay[0]));
+                        dateButton.setContentDescription(
+                                "Data do pagamento: "
+                                        + Sub.dateLabel(selectedDay[0]));
+                    }, p[0], p[1] - 1, p[2]);
+            picker.getDatePicker().setMaxDate(System.currentTimeMillis());
+            picker.show();
+        });
+        shell.addView(dateButton);
+
+        shell.addView(label("Valor pago (R$)"));
+        EditText valueInput = input("Ex.: 29,90",
+                InputType.TYPE_CLASS_NUMBER
+                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (initialCents > 0) valueInput.setText(moneyInputText(initialCents));
+        valueInput.setSelection(valueInput.getText().length());
+        shell.addView(valueInput);
+
+        TextView error = text("", 14, RED, true);
+        error.setPadding(0, dp(10), 0, 0);
+        error.setVisibility(View.GONE);
+        shell.addView(error);
+
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button save = button(editing ? "Salvar lançamento"
+                : "Registrar pagamento", ACCENT, Color.WHITE);
+        save.setLayoutParams(matchWrap());
+        save.setOnClickListener(v -> {
+            long cents = Sub.parseMoney(valueInput.getText().toString());
+            if (selectedDay[0] > Sub.today()) {
+                error.setText("Escolha uma data de hoje ou anterior.");
+                error.setVisibility(View.VISIBLE);
+                dateButton.requestFocus();
+                return;
+            }
+            if (cents <= 0) {
+                error.setText("Informe um valor maior que zero, "
+                        + "por exemplo 29,90.");
+                error.setVisibility(View.VISIBLE);
+                valueInput.requestFocus();
+                return;
+            }
+            boolean ok = editing
+                    ? s.updatePayment(index, selectedDay[0], cents)
+                    : s.addManualPayment(selectedDay[0], cents);
+            if (!ok) {
+                error.setText("Não foi possível salvar este lançamento.");
+                error.setVisibility(View.VISIBLE);
+                return;
+            }
+            persist();
+            haptic(getWindow().getDecorView());
+            toast(editing ? "Lançamento atualizado."
+                    : "Pagamento anterior registrado.");
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        shell.addView(save);
+
+        if (editing) {
+            gap(shell, 10);
+            Button delete = button("Excluir lançamento", SURFACE2, RED);
+            delete.setLayoutParams(matchWrap());
+            delete.setOnClickListener(v -> {
+                dismissAnimated(holder[0]);
+                confirmDeletePayment(s, index, afterClose);
+            });
+            shell.addView(delete);
+        }
+
+        gap(shell, 10);
+        Button cancel = button("Voltar", SURFACE2, TEXT);
+        cancel.setLayoutParams(matchWrap());
+        cancel.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        shell.addView(cancel);
+
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].setOnCancelListener(d -> afterClose.run());
+        holder[0].show();
+    }
+
+    private void confirmDeletePayment(Sub s, int index, Runnable afterClose) {
+        java.util.List<long[]> history = s.paymentHistory();
+        if (index < 0 || index >= history.size()) {
+            afterClose.run();
+            return;
+        }
+        long[] pay = history.get(index);
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Excluir este lançamento?", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text(Sub.dateLabel(pay[0]) + " · "
+                + Sub.money(pay[1]) + "\n\nO total já pago e a contagem "
+                + "de pagamentos serão ajustados.", 15, MUTED, false));
+        gap(shell, 20);
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout actions = row();
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        actions.addView(back, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        actions.addView(spacer);
+        Button delete = button("Excluir", RED, Color.WHITE);
+        delete.setOnClickListener(v -> {
+            if (s.removePayment(index)) {
+                persist();
+                haptic(getWindow().getDecorView());
+                toast("Lançamento excluído.");
+            }
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        actions.addView(delete, weight(1));
+        shell.addView(actions);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].setOnCancelListener(d -> afterClose.run());
+        holder[0].show();
+    }
+
+    private void confirmUndoMarkPaid(Sub s, Runnable afterClose) {
+        if (!s.undoMarkPaidAvailable) {
+            afterClose.run();
+            return;
+        }
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Desfazer último pagamento?", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("O lançamento de "
+                + Sub.money(s.undoMarkPaidPaymentCents) + " em "
+                + Sub.dateLabel(s.undoMarkPaidPaymentDay)
+                + " será removido e a próxima cobrança volta para "
+                + Sub.dateLabel(s.undoMarkPaidNextChargeDay) + ".",
+                15, MUTED, false));
+        gap(shell, 20);
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout actions = row();
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        actions.addView(back, weight(1));
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(10), 1));
+        actions.addView(spacer);
+        Button undo = button("Desfazer", AMBER, Color.WHITE);
+        undo.setOnClickListener(v -> {
+            if (s.undoLastMarkPaid()) {
+                persist();
+                haptic(getWindow().getDecorView());
+                toast("Pagamento desfeito. Próxima cobrança em "
+                        + Sub.dateLabel(s.nextChargeDay) + ".");
+            } else {
+                toast("Não foi possível desfazer este pagamento.");
+            }
+            dismissAnimated(holder[0]);
+            afterClose.run();
+        });
+        actions.addView(undo, weight(1));
+        shell.addView(actions);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].setOnCancelListener(d -> afterClose.run());
         holder[0].show();
     }
 
@@ -902,6 +1381,8 @@ public class MainActivity extends Activity {
                         copy.totalPaidCents = 0;
                         copy.paymentsHistory = "";
                         copy.lastPaidDay = -1;
+                        copy.paymentsBaselineLastDay = -1;
+                        copy.clearUndoMarkPaid();
                         subs.add(copy);
                         persist(); showMain();
                         toast("Cópia criada: " + copy.name);
@@ -1276,6 +1757,10 @@ public class MainActivity extends Activity {
             } else {
                 Sub target = byId(existing.id);
                 if (target != null) {
+                    if (draft.cycle != target.cycle
+                            || draft.nextChargeDay != target.nextChargeDay
+                            || draft.anchorDay != target.anchorDay)
+                        draft.clearUndoMarkPaid();
                     int at = subs.indexOf(target);
                     subs.set(at, draft);
                 }
@@ -1474,7 +1959,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.12.0 · Bmsao"));
+                "Renova v1.13.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -1622,7 +2107,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.12.0", 18, TEXT, true));
+        card.addView(text("Renova v1.13.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "

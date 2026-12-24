@@ -56,10 +56,21 @@ public class Sub {
     public int iconKind;            // 0 letra, 1 pre-definido, 2 foto
     public int iconPreset;          // indice do simbolo pre-definido
     public String iconPhoto = "";   // foto personalizada em base64 (JPEG)
+    public static final int MAX_PAYMENT_HISTORY = 600;
+
     public int paymentsCount;
     public long totalPaidCents;
     public long lastPaidDay = -1;
     public String paymentsHistory = "";  // "dia:centavos;dia:centavos"
+    // Ultimo pagamento conhecido de antes do historico detalhado
+    // (versoes antigas ou lancamentos alem do limite detalhado).
+    public long paymentsBaselineLastDay = -1;
+    // Instantaneo para desfazer o ultimo "marcar como paga".
+    public boolean undoMarkPaidAvailable;
+    public long undoMarkPaidNextChargeDay;
+    public boolean undoMarkPaidTrial;
+    public long undoMarkPaidPaymentDay;
+    public long undoMarkPaidPaymentCents;
 
     public Sub copy() {
         Sub s = new Sub();
@@ -72,6 +83,12 @@ public class Sub {
         s.paymentsCount = paymentsCount;
         s.totalPaidCents = totalPaidCents; s.lastPaidDay = lastPaidDay;
         s.paymentsHistory = paymentsHistory;
+        s.paymentsBaselineLastDay = paymentsBaselineLastDay;
+        s.undoMarkPaidAvailable = undoMarkPaidAvailable;
+        s.undoMarkPaidNextChargeDay = undoMarkPaidNextChargeDay;
+        s.undoMarkPaidTrial = undoMarkPaidTrial;
+        s.undoMarkPaidPaymentDay = undoMarkPaidPaymentDay;
+        s.undoMarkPaidPaymentCents = undoMarkPaidPaymentCents;
         return s;
     }
 
@@ -131,10 +148,23 @@ public class Sub {
         int months = cycle == MONTHLY ? 1
                 : cycle == QUARTERLY ? 3
                 : cycle == SEMIANNUAL ? 6 : 12;
+        return advanceMonths(day, months, anchorDay);
+    }
+
+    /** Volta um ciclo, mantendo o dia ancora nos ciclos mensais. */
+    public static long retreat(long day, int cycle, int anchorDay) {
+        if (cycle == WEEKLY) return day - 7;
+        int months = cycle == MONTHLY ? 1
+                : cycle == QUARTERLY ? 3
+                : cycle == SEMIANNUAL ? 6 : 12;
+        return advanceMonths(day, -months, anchorDay);
+    }
+
+    private static long advanceMonths(long day, int months, int anchorDay) {
         int[] p = ymd(day);
         int total = (p[0] * 12 + (p[1] - 1)) + months;
-        int y = total / 12;
-        int m = total % 12 + 1;
+        int y = Math.floorDiv(total, 12);
+        int m = Math.floorMod(total, 12) + 1;
         int d = Math.min(Math.max(anchorDay, 1), daysInMonth(y, m));
         return epochDay(y, m, d);
     }
@@ -151,43 +181,200 @@ public class Sub {
 
     /** Marca a cobranca atual como paga e avanca um ciclo. */
     public void markPaid(long today) {
+        normalizePaymentBaseline();
+        undoMarkPaidAvailable = true;
+        undoMarkPaidNextChargeDay = nextChargeDay;
+        undoMarkPaidTrial = trial;
+        undoMarkPaidPaymentDay = today;
+        undoMarkPaidPaymentCents = priceCents;
         paymentsCount++;
         totalPaidCents += priceCents;
         recordPayment(today, priceCents);
-        lastPaidDay = today;
+        lastPaidDay = Math.max(lastPaidDay, today);
         trial = false;
         nextChargeDay = advance(nextChargeDay, cycle, anchorDay);
     }
 
-    /** Registra um pagamento no historico (ultimos 60). */
-    public void recordPayment(long day, long cents) {
-        String entry = day + ":" + cents;
-        paymentsHistory = paymentsHistory.isEmpty()
-                ? entry : paymentsHistory + ";" + entry;
-        String[] parts = paymentsHistory.split(";");
-        if (parts.length > 60) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = parts.length - 60; i < parts.length; i++) {
-                if (sb.length() > 0) sb.append(';');
-                sb.append(parts[i]);
+    /** Esquece o desfazer quando o historico muda por outro caminho. */
+    public void clearUndoMarkPaid() {
+        undoMarkPaidAvailable = false;
+        undoMarkPaidPaymentCents = 0;
+    }
+
+    /**
+     * Desfaz o ultimo "marcar como paga": remove o lancamento, volta os
+     * totais e restaura a data de cobranca e o teste gratis anteriores.
+     */
+    public boolean undoLastMarkPaid() {
+        if (!undoMarkPaidAvailable) return false;
+        normalizePaymentBaseline();
+        List<long[]> history = paymentHistory();
+        int found = -1;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            long[] pay = history.get(i);
+            if (pay[0] == undoMarkPaidPaymentDay
+                    && pay[1] == undoMarkPaidPaymentCents) {
+                found = i;
+                break;
             }
-            paymentsHistory = sb.toString();
         }
+        if (found < 0) {
+            clearUndoMarkPaid();
+            return false;
+        }
+        history.remove(found);
+        writePaymentHistory(history);
+        paymentsCount = Math.max(0, paymentsCount - 1);
+        totalPaidCents = Math.max(0,
+                totalPaidCents - undoMarkPaidPaymentCents);
+        nextChargeDay = undoMarkPaidNextChargeDay;
+        trial = undoMarkPaidTrial;
+        clearUndoMarkPaid();
+        recalculateLastPaidDay();
+        return true;
+    }
+
+    /** Registra um pagamento no historico detalhado, em ordem de data. */
+    public void recordPayment(long day, long cents) {
+        if (cents < 0) return;
+        List<long[]> history = paymentHistory();
+        history.add(new long[]{day, cents});
+        writePaymentHistory(history);
+    }
+
+    /**
+     * Adiciona um pagamento anterior sem mexer na proxima cobranca.
+     * Retorna false para valor invalido.
+     */
+    public boolean addManualPayment(long day, long cents) {
+        if (cents <= 0) return false;
+        normalizePaymentBaseline();
+        recordPayment(day, cents);
+        paymentsCount++;
+        totalPaidCents += cents;
+        clearUndoMarkPaid();
+        recalculateLastPaidDay();
+        return true;
+    }
+
+    /** Edita um lancamento pelo indice da lista ordenada por data. */
+    public boolean updatePayment(int index, long newDay, long newCents) {
+        if (newCents <= 0) return false;
+        normalizePaymentBaseline();
+        List<long[]> history = paymentHistory();
+        if (index < 0 || index >= history.size()) return false;
+        long oldCents = history.get(index)[1];
+        history.set(index, new long[]{newDay, newCents});
+        writePaymentHistory(history);
+        totalPaidCents = Math.max(0, totalPaidCents + newCents - oldCents);
+        clearUndoMarkPaid();
+        recalculateLastPaidDay();
+        return true;
+    }
+
+    /** Exclui um lancamento pelo indice da lista ordenada por data. */
+    public boolean removePayment(int index) {
+        normalizePaymentBaseline();
+        List<long[]> history = paymentHistory();
+        if (index < 0 || index >= history.size()) return false;
+        long cents = history.remove(index)[1];
+        writePaymentHistory(history);
+        paymentsCount = Math.max(0, paymentsCount - 1);
+        totalPaidCents = Math.max(0, totalPaidCents - cents);
+        clearUndoMarkPaid();
+        recalculateLastPaidDay();
+        return true;
     }
 
     /** Historico como pares [dia, centavos], do mais antigo ao recente. */
-    public java.util.List<long[]> paymentHistory() {
-        java.util.List<long[]> out = new java.util.ArrayList<>();
+    public List<long[]> paymentHistory() {
+        List<long[]> out = new ArrayList<>();
         if (paymentsHistory == null || paymentsHistory.isEmpty()) return out;
         for (String part : paymentsHistory.split(";")) {
             String[] kv = part.split(":");
             if (kv.length != 2) continue;
             try {
-                out.add(new long[]{Long.parseLong(kv[0]),
-                        Long.parseLong(kv[1])});
+                long day = Long.parseLong(kv[0]);
+                long cents = Long.parseLong(kv[1]);
+                if (cents >= 0) out.add(new long[]{day, cents});
             } catch (NumberFormatException ignored) { }
         }
+        Collections.sort(out, (a, b) -> Long.compare(a[0], b[0]));
         return out;
+    }
+
+    private void writePaymentHistory(List<long[]> history) {
+        Collections.sort(history, (a, b) -> Long.compare(a[0], b[0]));
+        int from = Math.max(0, history.size() - MAX_PAYMENT_HISTORY);
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < history.size(); i++) {
+            if (sb.length() > 0) sb.append(';');
+            sb.append(history.get(i)[0]).append(':').append(history.get(i)[1]);
+        }
+        paymentsHistory = sb.toString();
+    }
+
+    /**
+     * Em dados antigos, o total pode ter pagamentos sem lancamento
+     * detalhado. Guarda a data conhecida desse bloco para editar o
+     * historico nao apagar essa informacao.
+     */
+    private void normalizePaymentBaseline() {
+        if (paymentsBaselineLastDay >= 0 || lastPaidDay < 0) return;
+        List<long[]> history = paymentHistory();
+        if (paymentsCount <= history.size()) return;
+        long newestDetailed = history.isEmpty()
+                ? -1 : history.get(history.size() - 1)[0];
+        if (lastPaidDay != newestDetailed)
+            paymentsBaselineLastDay = lastPaidDay;
+    }
+
+    private void recalculateLastPaidDay() {
+        List<long[]> history = paymentHistory();
+        long newestDetailed = history.isEmpty()
+                ? -1 : history.get(history.size() - 1)[0];
+        lastPaidDay = Math.max(paymentsBaselineLastDay, newestDetailed);
+    }
+
+    /** Pagamentos que entram no total, mas nao tem lancamento detalhado. */
+    public int paymentsWithoutDetail() {
+        return Math.max(0, paymentsCount - paymentHistory().size());
+    }
+
+    /**
+     * Totais dos lancamentos detalhados por ano, do ano mais recente ao
+     * mais antigo: cada item e {ano, centavos, quantidade}.
+     */
+    public List<long[]> paymentsByYear() {
+        java.util.TreeMap<Integer, long[]> byYear =
+                new java.util.TreeMap<>(Collections.reverseOrder());
+        for (long[] pay : paymentHistory()) {
+            int year = ymd(pay[0])[0];
+            long[] total = byYear.get(year);
+            if (total == null) {
+                total = new long[]{year, 0, 0};
+                byYear.put(year, total);
+            }
+            total[1] += pay[1];
+            total[2]++;
+        }
+        return new ArrayList<>(byYear.values());
+    }
+
+    /**
+     * Variacao percentual do primeiro lancamento ate o mais recente.
+     * Com um lancamento so, compara com o valor atual da assinatura.
+     * Retorna NaN quando nao ha base valida para comparar.
+     */
+    public double priceChangePercent() {
+        List<long[]> history = paymentHistory();
+        if (history.isEmpty() || history.get(0)[1] <= 0)
+            return Double.NaN;
+        long first = history.get(0)[1];
+        long current = history.size() > 1
+                ? history.get(history.size() - 1)[1] : priceCents;
+        if (current < 0) return Double.NaN;
+        return (current - first) * 100.0 / first;
     }
 
     // ------------------------------------------------------------ valores
@@ -374,6 +561,18 @@ public class Sub {
             num(sb, "totalPaidCents", s.totalPaidCents, false);
             num(sb, "lastPaidDay", s.lastPaidDay, false);
             str(sb, "paymentsHistory", s.paymentsHistory);
+            num(sb, "paymentsBaselineLastDay",
+                    s.paymentsBaselineLastDay, false);
+            sb.append(",\"undoMarkPaidAvailable\":")
+                    .append(s.undoMarkPaidAvailable);
+            num(sb, "undoMarkPaidNextChargeDay",
+                    s.undoMarkPaidNextChargeDay, false);
+            sb.append(",\"undoMarkPaidTrial\":")
+                    .append(s.undoMarkPaidTrial);
+            num(sb, "undoMarkPaidPaymentDay",
+                    s.undoMarkPaidPaymentDay, false);
+            num(sb, "undoMarkPaidPaymentCents",
+                    s.undoMarkPaidPaymentCents, false);
             sb.append('}');
         }
         sb.append("]}");
@@ -467,6 +666,18 @@ public class Sub {
                 case "totalPaidCents": s.totalPaidCents = p.number(); break;
                 case "lastPaidDay": s.lastPaidDay = p.number(); break;
                 case "paymentsHistory": s.paymentsHistory = p.string(); break;
+                case "paymentsBaselineLastDay":
+                    s.paymentsBaselineLastDay = p.number(); break;
+                case "undoMarkPaidAvailable":
+                    s.undoMarkPaidAvailable = p.bool(); break;
+                case "undoMarkPaidNextChargeDay":
+                    s.undoMarkPaidNextChargeDay = p.number(); break;
+                case "undoMarkPaidTrial":
+                    s.undoMarkPaidTrial = p.bool(); break;
+                case "undoMarkPaidPaymentDay":
+                    s.undoMarkPaidPaymentDay = p.number(); break;
+                case "undoMarkPaidPaymentCents":
+                    s.undoMarkPaidPaymentCents = p.number(); break;
                 default: p.skipValue(); break;
             }
             if (p.tryConsume('}')) break;
@@ -478,6 +689,10 @@ public class Sub {
         if (s.anchorDay < 1 || s.anchorDay > 31) s.anchorDay = ymd(s.nextChargeDay)[2];
         if (s.reminderDays < 0) s.reminderDays = 0;
         if (s.paymentsHistory == null) s.paymentsHistory = "";
+        if (s.paymentsCount < 0) s.paymentsCount = 0;
+        if (s.totalPaidCents < 0) s.totalPaidCents = 0;
+        if (s.undoMarkPaidPaymentCents < 0) s.clearUndoMarkPaid();
+        s.normalizePaymentBaseline();
         if (s.name == null) s.name = "";
         if (s.category == null) s.category = "Outros";
         if (s.payment == null) s.payment = "Outro";
