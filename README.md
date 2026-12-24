@@ -142,6 +142,17 @@ flowchart LR
    a instalação por cima, mantendo seus dados) ou abrir a release
    no navegador.
 
+> [!NOTE]
+> O **Play Protect** pode avisar ou tentar bloquear a instalação: ele trata o
+> acesso a notificações (usado pela automação para detectar cobranças) como
+> permissão sensível em apps instalados fora da Play Store. Isso não significa
+> que o Renova seja vírus — o código é aberto e o APK oficial vem das
+> releases deste repositório, sempre com a mesma assinatura. Se o aviso
+> aparecer, confira se o arquivo veio da release oficial e use a opção de
+> instalar mesmo assim, quando ela for oferecida; se o bloqueio persistir,
+> pause a verificação do Play Protect só durante a instalação (Play Store →
+> perfil → Play Protect → engrenagem) e ligue de volta em seguida.
+
 Requer **Android 8.0 (API 26) ou superior**. Como o app é Java puro, sem
 código nativo, o mesmo APK funciona em ARM, ARM64, x86 e x86_64.
 
