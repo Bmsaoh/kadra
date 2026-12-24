@@ -410,12 +410,22 @@ public class Sub {
     }
 
     public static Sub nextDue(List<Sub> subs, long today) {
-        Sub best = null;
-        for (Sub s : subs) {
-            if (s.status != ACTIVE) continue;
-            if (best == null || s.nextChargeDay < best.nextChargeDay) best = s;
-        }
-        return best;
+        List<Sub> upcoming = upcomingSubs(subs, 1);
+        return upcoming.isEmpty() ? null : upcoming.get(0);
+    }
+
+    /** Proximas cobrancas ativas, da mais urgente para a mais distante. */
+    public static List<Sub> upcomingSubs(List<Sub> subs, int limit) {
+        List<Sub> out = new ArrayList<>();
+        if (limit <= 0) return out;
+        for (Sub s : subs) if (s.status == ACTIVE) out.add(s);
+        out.sort((a, b) -> {
+            int byDay = Long.compare(a.nextChargeDay, b.nextChargeDay);
+            return byDay != 0 ? byDay
+                    : a.name.compareToIgnoreCase(b.name);
+        });
+        return out.size() > limit
+                ? new ArrayList<>(out.subList(0, limit)) : out;
     }
 
     // ------------------------------------------------------------ visao/previsao
@@ -648,6 +658,17 @@ public class Sub {
      * Textos do widget da tela inicial: {titulo, detalhe, rodape}.
      * Mostra a proxima cobranca ativa e o total por mes.
      */
+    /** Titulo e detalhe de uma cobranca no widget. */
+    public static String[] widgetRow(Sub sub, long today) {
+        long d = sub.daysUntil(today);
+        String when = d < 0 ? dueLabel(d)
+                : dueLabel(d).replace("vence ", "");
+        return new String[]{
+                sub.name + " · " + money(sub.priceCents),
+                (sub.trial ? "Teste acaba " : "Cobrança ")
+                        + when + " · " + dateLabel(sub.nextChargeDay)};
+    }
+
     public static String[] widgetLines(List<Sub> subs, long today) {
         Sub next = nextDue(subs, today);
         if (next == null) {

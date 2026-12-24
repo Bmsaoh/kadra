@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-195%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~117%20KB-151A24)
+![Tests](https://img.shields.io/badge/tests-199%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~121%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~117 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~121 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
@@ -55,13 +55,13 @@ their server. Renova goes the other way:
 | **Overview** | Monthly and yearly totals, charges due in the next 30 days, next charge highlighted |
 | **Mark as paid** | Records the payment in the history, advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31), and can be undone |
 | **Full payment history** | Add earlier payments, edit or delete entries, and see everything grouped by year with yearly totals and price change since the first entry |
-| **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before; rescheduled on boot |
+| **Reminders** | Notification at 9 a.m., on the day or 1, 3 or 7 days before, with actions to mark as paid, snooze 3 hours or remind tomorrow at 9 a.m.; rescheduled on boot |
 | **Automation** | Bank-notification listener + OFX/CSV statement import with recurrence detection |
 | **Insights and forecast** | Monthly budget with alerts, a chart of payments over the last 12 months, 30/60/90-day forecast, due-date calendar, most expensive subscriptions and totals by payment method |
 | **Summary** | Totals, total paid so far, savings from cancelled subscriptions, spending by category and upcoming charges |
 | **Backup** | Export and import as JSON (merge or replace), custom icons included |
 | **Cloud backup** | Backup file in your cloud (Drive, OneDrive or Dropbox) through Android's file picker, no in-app login; auto-save and restore on a new device |
-| **Widget** | Next charge and monthly total on the home screen |
+| **Widget** | Next three charges and monthly total on the home screen; tapping a charge opens its details |
 | **Intro tour** | On first launch the app asks if you want a 5-step animated tour; skippable and replayable in Settings |
 | **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings) |
 | **Interface** | Violet/mint dark theme, fluid animations with haptics, respects Android's "remove animations" setting |
@@ -152,7 +152,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 195 tests, also run in
+Android dependency, tested directly on the JVM — 199 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 

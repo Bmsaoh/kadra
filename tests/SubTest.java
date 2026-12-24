@@ -201,6 +201,15 @@ public class SubTest {
                 make(20, "Pausada", 1000, Sub.MONTHLY, 2026, 12, 22, "Outros", Sub.PAUSED)));
         eq("widget ignora pausadas", Sub.widgetLines(onlyPaused, today)[0],
                 "Nenhuma assinatura ativa");
+        List<Sub> upcoming = Sub.upcomingSubs(subs, 3);
+        check("widget mostra tres cobrancas", upcoming.size() == 3);
+        check("widget ordena por vencimento",
+                upcoming.get(0).nextChargeDay <= upcoming.get(1).nextChargeDay
+                        && upcoming.get(1).nextChargeDay
+                        <= upcoming.get(2).nextChargeDay);
+        check("widget proximas so ativas",
+                upcoming.stream().allMatch(s -> s.status == Sub.ACTIVE));
+        check("widget limite zero", Sub.upcomingSubs(subs, 0).isEmpty());
 
         Sub h = new Sub();
         h.priceCents = 1990; h.cycle = Sub.MONTHLY;

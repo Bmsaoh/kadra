@@ -122,8 +122,38 @@ public class MainActivity extends Activity {
         Reminders.rescheduleAll(this, subs);
         RenovaWidget.updateAll(this);
         showMain();
+        handleOpenIntent(getIntent());
         maybeAskTour();
         maybeCheckUpdate();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        subs = store.load();
+        showMain();
+        handleOpenIntent(intent);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Marcar como paga pela notificacao muda os dados fora da tela.
+        if (store != null && !formOpen && !tourOpen && !historyOpen) {
+            subs = store.load();
+            showMain();
+        }
+    }
+
+    /** Widget/notificacao: abre direto os detalhes da cobranca tocada. */
+    private void handleOpenIntent(Intent intent) {
+        if (intent == null) return;
+        long subId = intent.getLongExtra(Reminders.EXTRA_OPEN_SUB_ID, -1);
+        if (subId < 0) return;
+        intent.removeExtra(Reminders.EXTRA_OPEN_SUB_ID);
+        Sub target = byId(subId);
+        if (target != null) showDetail(target);
     }
 
 
@@ -2500,7 +2530,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.14.1 · Bmsao"));
+                "Renova v1.15.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -2648,7 +2678,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.14.1", 18, TEXT, true));
+        card.addView(text("Renova v1.15.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "

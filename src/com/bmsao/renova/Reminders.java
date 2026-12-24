@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 
 import java.util.Calendar;
@@ -20,7 +21,18 @@ import java.util.List;
 public class Reminders {
     public static final String CHANNEL_ID = "vencimentos";
     public static final String EXTRA_SUB_ID = "sub_id";
+    public static final String EXTRA_CHARGE_DAY = "charge_day";
+    public static final String EXTRA_OPEN_SUB_ID = "open_sub_id";
+    public static final String ACTION_SHOW =
+            "com.bmsao.renova.action.SHOW_REMINDER";
+    public static final String ACTION_MARK_PAID =
+            "com.bmsao.renova.action.MARK_PAID";
+    public static final String ACTION_SNOOZE_3H =
+            "com.bmsao.renova.action.SNOOZE_3H";
+    public static final String ACTION_SNOOZE_TOMORROW =
+            "com.bmsao.renova.action.SNOOZE_TOMORROW";
     private static final int REQUEST_BASE = 7000;
+    private static final int SNOOZE_BASE = 7100;
 
     public static void ensureChannel(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
@@ -38,6 +50,63 @@ public class Reminders {
         intent.putExtra(EXTRA_SUB_ID, subId);
         return PendingIntent.getBroadcast(ctx, REQUEST_BASE + (int) (subId % 100000),
                 intent, flags | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static int notificationId(long subId) {
+        return 9000 + (int) (subId % 100000);
+    }
+
+    /** Acao da notificacao, amarrada a cobranca exibida. */
+    static PendingIntent actionIntent(Context ctx, String action,
+                                      long subId, long chargeDay) {
+        Intent intent = new Intent(ctx, ReminderReceiver.class);
+        intent.setAction(action);
+        intent.setData(Uri.parse("renova://reminder/" + subId + "/" + chargeDay));
+        intent.putExtra(EXTRA_SUB_ID, subId);
+        intent.putExtra(EXTRA_CHARGE_DAY, chargeDay);
+        int request = 7300 + (int) (subId % 100000)
+                + (ACTION_MARK_PAID.equals(action) ? 0
+                : ACTION_SNOOZE_3H.equals(action) ? 100000 : 200000);
+        return PendingIntent.getBroadcast(ctx, request, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent snoozeIntent(Context ctx, long subId,
+                                              long chargeDay, int flags) {
+        Intent intent = new Intent(ctx, ReminderReceiver.class);
+        intent.setAction(ACTION_SHOW);
+        intent.setData(Uri.parse("renova://reminder/" + subId + "/" + chargeDay));
+        intent.putExtra(EXTRA_SUB_ID, subId);
+        intent.putExtra(EXTRA_CHARGE_DAY, chargeDay);
+        return PendingIntent.getBroadcast(ctx,
+                SNOOZE_BASE + (int) (subId % 100000), intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Agenda o mesmo lembrete de novo no horario escolhido. */
+    static void snooze(Context ctx, long subId, long chargeDay, long when) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when,
+                snoozeIntent(ctx, subId, chargeDay,
+                        PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    static void cancelSnooze(Context ctx, long subId, long chargeDay) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(snoozeIntent(ctx, subId, chargeDay,
+                PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    static long tomorrowNineMillis() {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_YEAR, 1);
+        c.set(Calendar.HOUR_OF_DAY, 9);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
     }
 
     /** Cancela todos os alarmes conhecidos e agenda os atuais. */

@@ -4,6 +4,16 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.15.0] — 2026-12-24
+
+### Adicionado
+
+- Ações na notificação de vencimento: marcar como paga, adiar por
+  3 horas ou lembrar amanhã às 9h, sem abrir o app. Ações de uma
+  cobrança já paga ou editada são ignoradas.
+- Widget maior com as próximas três cobranças e o total por mês;
+  tocar numa cobrança abre direto os detalhes dela.
+
 ## [1.14.1] — 2026-12-24
 
 ### Alterado
