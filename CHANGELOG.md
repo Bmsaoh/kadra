@@ -4,6 +4,16 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.14.0] — 2026-12-24
+
+### Adicionado
+
+- Visão e previsão na aba Resumo: orçamento mensal editável com
+  alerta perto ou acima do limite, gráfico dos pagamentos detalhados
+  dos últimos 12 meses, previsão de cobranças para 30, 60 e 90 dias,
+  calendário de vencimentos com navegação entre meses e toque no dia,
+  assinaturas mais caras e total mensal por forma de pagamento.
+
 ## [1.13.0] — 2026-12-24
 
 ### Adicionado

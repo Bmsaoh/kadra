@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Modelo e logica pura do Renova (sem Android), para poder testar tudo
@@ -414,6 +416,137 @@ public class Sub {
             if (best == null || s.nextChargeDay < best.nextChargeDay) best = s;
         }
         return best;
+    }
+
+    // ------------------------------------------------------------ visao/previsao
+
+    /** Uma cobranca projetada para o calendario. */
+    public static class Charge {
+        public final Sub sub;
+        public final long day;
+
+        public Charge(Sub sub, long day) {
+            this.sub = sub;
+            this.day = day;
+        }
+    }
+
+    private static int monthIndex(long day) {
+        int[] p = ymd(day);
+        return p[0] * 12 + (p[1] - 1);
+    }
+
+    /**
+     * Totais detalhados dos ultimos 12 meses, do mais antigo ao mes
+     * atual. Pagamentos antigos sem lancamento detalhado nao entram.
+     */
+    public static long[] last12MonthsCents(List<Sub> subs, long today) {
+        long[] totals = new long[12];
+        int current = monthIndex(today);
+        for (Sub s : subs) {
+            for (long[] pay : s.paymentHistory()) {
+                int offset = monthIndex(pay[0]) - (current - 11);
+                if (offset >= 0 && offset < 12) totals[offset] += pay[1];
+            }
+        }
+        return totals;
+    }
+
+    /**
+     * Previsao de cobrancas ativas ate today+days, inclusive.
+     * Retorna {totalCentavos, quantidade}. Uma cobranca vencida entra
+     * uma vez; ciclos passados intermediarios nao sao contados de novo.
+     */
+    public static long[] forecast(List<Sub> subs, long today, int days) {
+        long total = 0;
+        long count = 0;
+        if (days < 0) return new long[]{0, 0};
+        long end = today + days;
+        for (Sub s : subs) {
+            if (s.status != ACTIVE || s.priceCents < 0) continue;
+            long day = s.nextChargeDay;
+            int guard = 0;
+            if (day < today) {
+                total += s.priceCents;
+                count++;
+                while (day < today && guard++ < 10000)
+                    day = advance(day, s.cycle, s.anchorDay);
+            }
+            while (day <= end && guard++ < 10000) {
+                total += s.priceCents;
+                count++;
+                day = advance(day, s.cycle, s.anchorDay);
+            }
+        }
+        return new long[]{total, count};
+    }
+
+    /** Cobrancas ativas projetadas dentro de um mes do calendario. */
+    public static List<Charge> chargesInMonth(
+            List<Sub> subs, int year, int month1to12) {
+        List<Charge> out = new ArrayList<>();
+        if (month1to12 < 1 || month1to12 > 12) return out;
+        long start = epochDay(year, month1to12, 1);
+        long end = epochDay(year, month1to12, daysInMonth(year, month1to12));
+        for (Sub s : subs) {
+            if (s.status != ACTIVE) continue;
+            long day = s.nextChargeDay;
+            int guard = 0;
+            while (day < start && guard++ < 10000)
+                day = advance(day, s.cycle, s.anchorDay);
+            while (day <= end && guard++ < 10000) {
+                out.add(new Charge(s, day));
+                day = advance(day, s.cycle, s.anchorDay);
+            }
+        }
+        Collections.sort(out, (a, b) -> {
+            int c = Long.compare(a.day, b.day);
+            return c != 0 ? c : a.sub.name.compareToIgnoreCase(b.sub.name);
+        });
+        return out;
+    }
+
+    /** Assinaturas ativas mais caras pelo valor mensal equivalente. */
+    public static List<Sub> topExpensive(List<Sub> subs, int limit) {
+        List<Sub> active = new ArrayList<>();
+        for (Sub s : subs) if (s.status == ACTIVE) active.add(s);
+        Collections.sort(active, (a, b) -> {
+            int c = Double.compare(b.monthlyCents(), a.monthlyCents());
+            return c != 0 ? c : a.name.compareToIgnoreCase(b.name);
+        });
+        if (limit < 0) limit = 0;
+        if (active.size() > limit)
+            return new ArrayList<>(active.subList(0, limit));
+        return active;
+    }
+
+    /** Total mensal equivalente agrupado por forma de pagamento. */
+    public static Map<String, Double> monthlyByPayment(List<Sub> subs) {
+        Map<String, Double> totals = new LinkedHashMap<>();
+        for (Sub s : subs) {
+            if (s.status != ACTIVE) continue;
+            String payment = s.payment == null || s.payment.trim().isEmpty()
+                    ? "Outro" : s.payment.trim();
+            Double current = totals.get(payment);
+            totals.put(payment,
+                    (current == null ? 0 : current) + s.monthlyCents());
+        }
+        List<Map.Entry<String, Double>> entries =
+                new ArrayList<>(totals.entrySet());
+        Collections.sort(entries,
+                (a, b) -> Double.compare(b.getValue(), a.getValue()));
+        Map<String, Double> sorted = new LinkedHashMap<>();
+        for (Map.Entry<String, Double> e : entries)
+            sorted.put(e.getKey(), e.getValue());
+        return sorted;
+    }
+
+    /** 0 sem orcamento, 1 dentro, 2 perto do limite, 3 acima. */
+    public static int budgetStatus(double monthlyCents, long budgetCents) {
+        if (budgetCents <= 0) return 0;
+        if (monthlyCents > budgetCents) return 3;
+        if (monthlyCents >= budgetCents * 0.8) return 2;
+        return 1;
     }
 
     // ------------------------------------------------------------ ordenacao/filtro

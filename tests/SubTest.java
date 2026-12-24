@@ -312,6 +312,90 @@ public class SubTest {
         eq("limite descarta o mais antigo",
                 capped.paymentHistory().get(0)[0], firstDay + 1);
 
+        // ---------- visao e previsao ----------
+        Sub chartA = make(40, "Grafico A", 1500, Sub.MONTHLY,
+                2027, 7, 9, "Outros", Sub.ACTIVE);
+        chartA.recordPayment(Sub.epochDay(2026, 6, 9), 900);
+        chartA.recordPayment(Sub.epochDay(2026, 7, 9), 1000);
+        chartA.recordPayment(Sub.epochDay(2027, 6, 9), 1500);
+        Sub chartB = make(41, "Grafico B", 500, Sub.MONTHLY,
+                2027, 7, 12, "Outros", Sub.CANCELLED);
+        chartB.recordPayment(Sub.epochDay(2027, 6, 12), 500);
+        long[] chart = Sub.last12MonthsCents(
+                new ArrayList<>(Arrays.asList(chartA, chartB)),
+                Sub.epochDay(2027, 6, 15));
+        eq("grafico comeca 11 meses atras", chart[0], 1000L);
+        eq("grafico soma mes atual", chart[11], 2000L);
+        eq("grafico ignora fora da janela", chart[1], 0L);
+
+        Sub weeklyForecast = make(42, "Semanal ficticio", 700, Sub.WEEKLY,
+                2027, 1, 1, "Outros", Sub.ACTIVE);
+        Sub overdueForecast = make(43, "Vencido ficticio", 2000, Sub.MONTHLY,
+                2026, 12, 15, "Outros", Sub.ACTIVE);
+        Sub annualForecast = make(44, "Anual ficticio", 12000, Sub.YEARLY,
+                2027, 1, 31, "Outros", Sub.ACTIVE);
+        Sub pausedForecast = make(45, "Pausado ficticio", 9999, Sub.MONTHLY,
+                2027, 1, 10, "Outros", Sub.PAUSED);
+        List<Sub> forecastSubs = new ArrayList<>(Arrays.asList(
+                weeklyForecast, overdueForecast, annualForecast, pausedForecast));
+        long[] forecast30 = Sub.forecast(
+                forecastSubs, Sub.epochDay(2027, 1, 1), 30);
+        eq("previsao 30 dias total", forecast30[0], 19500L);
+        eq("previsao 30 dias quantidade", forecast30[1], 8L);
+        long[] forecastToday = Sub.forecast(
+                forecastSubs, Sub.epochDay(2027, 1, 1), 0);
+        eq("previsao hoje inclui vencida uma vez", forecastToday[0], 2700L);
+        eq("previsao hoje quantidade", forecastToday[1], 2L);
+
+        Sub calendarMonthly = make(46, "Mensal ficticio", 3100, Sub.MONTHLY,
+                2027, 1, 31, "Outros", Sub.ACTIVE);
+        Sub calendarWeekly = make(47, "Semanal calendario", 800, Sub.WEEKLY,
+                2027, 2, 1, "Outros", Sub.ACTIVE);
+        List<Sub.Charge> february = Sub.chargesInMonth(
+                new ArrayList<>(Arrays.asList(
+                        calendarMonthly, calendarWeekly, pausedForecast)),
+                2027, 2);
+        eq("calendario quantidade fevereiro", february.size(), 5);
+        eq("calendario primeira cobranca", february.get(0).day,
+                Sub.epochDay(2027, 2, 1));
+        eq("calendario ancora no fim do mes",
+                february.get(february.size() - 1).day,
+                Sub.epochDay(2027, 2, 28));
+
+        Sub expensiveAnnual = make(48, "Anual caro", 12000, Sub.YEARLY,
+                2027, 5, 1, "Outros", Sub.ACTIVE);
+        Sub expensiveMonthly = make(49, "Mensal caro", 1500, Sub.MONTHLY,
+                2027, 2, 1, "Outros", Sub.ACTIVE);
+        Sub expensiveWeekly = make(50, "Semanal caro", 400, Sub.WEEKLY,
+                2027, 1, 8, "Outros", Sub.ACTIVE);
+        List<Sub> expensive = Sub.topExpensive(
+                new ArrayList<>(Arrays.asList(
+                        expensiveAnnual, expensiveMonthly, expensiveWeekly,
+                        pausedForecast)), 2);
+        eq("mais cara usa mensal equivalente", expensive.get(0).name,
+                "Semanal caro");
+        eq("segunda mais cara", expensive.get(1).name, "Mensal caro");
+        eq("mais caras respeita limite", expensive.size(), 2);
+
+        expensiveMonthly.payment = "Pix";
+        expensiveWeekly.payment = "Pix";
+        expensiveAnnual.payment = "Boleto";
+        java.util.Map<String, Double> byPayment = Sub.monthlyByPayment(
+                new ArrayList<>(Arrays.asList(
+                        expensiveAnnual, expensiveMonthly, expensiveWeekly,
+                        pausedForecast)));
+        eq("pagamento maior primeiro",
+                byPayment.keySet().iterator().next(), "Pix");
+        check("total por forma de pagamento",
+                Math.abs(byPayment.get("Pix")
+                        - (1500 + 400 * 52.0 / 12.0)) < 0.01);
+        check("pagamento ignora pausada", !byPayment.containsKey("Cartão de crédito"));
+
+        eq("orcamento ausente", Sub.budgetStatus(1000, 0), 0);
+        eq("orcamento dentro", Sub.budgetStatus(7000, 10000), 1);
+        eq("orcamento perto", Sub.budgetStatus(8000, 10000), 2);
+        eq("orcamento acima", Sub.budgetStatus(10001, 10000), 3);
+
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
     }

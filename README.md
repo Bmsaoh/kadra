@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-174%20passando-34E6AA)
-![Tamanho](https://img.shields.io/badge/APK-~105%20KB-151A24)
+![Testes](https://img.shields.io/badge/testes-194%20passando-34E6AA)
+![Tamanho](https://img.shields.io/badge/APK-~117%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -31,7 +31,7 @@ gratuita de cobranças, sem servidor próprio e com backup opcional
 no Google Drive, OneDrive ou Dropbox.
 
 <div align="center">
-<img src="docs/preview.svg" alt="Prévia ilustrativa das telas Assinaturas, Resumo e Histórico de pagamentos do Renova" width="92%">
+<img src="docs/preview.svg" alt="Prévia ilustrativa das telas Assinaturas, Resumo com orçamento e gráfico, e Histórico de pagamentos do Renova" width="92%">
 <br>
 <sub>Prévia ilustrativa da interface, com dados de exemplo.</sub>
 </div>
@@ -45,7 +45,7 @@ num servidor. O Renova faz o caminho inverso:
 | --- | --- |
 | **Você manda nos dados** | Sem servidor próprio e sem conta obrigatória. Suas assinaturas ficam no celular — e, se você quiser, uma cópia na sua nuvem. |
 | **Automação gratuita** | Detecta cobranças lendo as notificações dos apps do seu banco (com a sua autorização) e importando extratos OFX/CSV. |
-| **Leve de verdade** | APK de ~105 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
+| **Leve de verdade** | APK de ~117 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
 
 ## Funcionalidades
 
@@ -58,7 +58,8 @@ num servidor. O Renova faz o caminho inverso:
 | **Histórico completo** | Registre pagamentos anteriores, edite ou exclua lançamentos, veja todos agrupados por ano com total anual e variação de preço desde o primeiro lançamento |
 | **Lembretes** | Notificação às 9h, no dia ou 1, 3 ou 7 dias antes; reagendados ao ligar o celular |
 | **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência |
-| **Resumo** | Totais, total já pago, economia com canceladas e gasto por categoria com barras |
+| **Visão e previsão** | Orçamento mensal com alerta, gráfico dos pagamentos dos últimos 12 meses, previsão de 30/60/90 dias, calendário de vencimentos, assinaturas mais caras e total por forma de pagamento |
+| **Resumo** | Totais, total já pago, economia com canceladas, gasto por categoria e próximas cobranças |
 | **Backup** | Exportar e importar em JSON (juntar ou substituir), incluindo os ícones |
 | **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app; salvamento automático e restauração ao trocar de aparelho |
 | **Widget** | Próxima cobrança e total por mês na tela inicial |
@@ -156,7 +157,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 174 testes, rodados também no
+Android, e é testada direto na JVM — 194 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
@@ -252,6 +253,7 @@ reais.
 - [x] Mais símbolos pré-definidos de ícone
 - [x] Diálogo crescendo a partir do card tocado
 - [x] Histórico completo de pagamentos
+- [x] Visão e previsão no Resumo
 
 Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Quer ajudar? Veja
 [CONTRIBUTING.md](CONTRIBUTING.md).

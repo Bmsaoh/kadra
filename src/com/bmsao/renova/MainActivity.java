@@ -106,6 +106,9 @@ public class MainActivity extends Activity {
             new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable autoSyncRunnable;
     private int tourStep = 0;
+    private int summaryChartSelected = 11;
+    private int summaryCalendarOffset = 0;
+    private long summaryCalendarSelectedDay = -1;
     private LinearLayout listContainer;
 
     // ------------------------------------------------------------ ciclo de vida
@@ -1845,6 +1848,16 @@ public class MainActivity extends Activity {
         content.addView(text(active + " ativas · " + paused + " pausadas · "
                 + cancelled + " canceladas", 14, MUTED, false));
         gap(content, 14);
+
+        content.addView(summaryBudgetCard(monthly));
+        content.addView(summaryChartCard(today));
+        content.addView(summaryForecastCard(today));
+        content.addView(summaryCalendarCard(today));
+        LinearLayout topCard = summaryTopCard(monthly);
+        if (topCard != null) content.addView(topCard);
+        LinearLayout paymentCard = summaryPaymentCard();
+        if (paymentCard != null) content.addView(paymentCard);
+
         if (cancelledMonthly > 0) {
             LinearLayout eco = column(20);
             eco.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
@@ -1930,6 +1943,534 @@ public class MainActivity extends Activity {
     }
 
 
+    private LinearLayout horizontalBar(double frac, int color) {
+        LinearLayout track = row();
+        View bar = new View(this);
+        bar.setBackground(rounded(color, 999));
+        double clamped = Math.max(0, Math.min(1, frac));
+        bar.setLayoutParams(new LinearLayout.LayoutParams(0, dp(8),
+                (float) Math.max(clamped, 0.02)));
+        View rest = new View(this);
+        rest.setBackground(rounded(SURFACE2, 999));
+        rest.setLayoutParams(new LinearLayout.LayoutParams(0, dp(8),
+                (float) Math.max(1 - clamped, 0.001)));
+        track.addView(bar);
+        track.addView(rest);
+        return track;
+    }
+
+    private void summaryBarRow(LinearLayout parent, String label,
+                               String value, double frac, int color) {
+        LinearLayout line = row();
+        line.addView(text(label, 15, TEXT, true), weight(1));
+        TextView amount = text(value, 15, TEXT, true);
+        amount.setGravity(Gravity.END);
+        line.addView(amount);
+        parent.addView(line);
+        gap(parent, 5);
+        parent.addView(horizontalBar(frac, color));
+        gap(parent, 12);
+    }
+
+    private LinearLayout summaryBudgetCard(double monthly) {
+        LinearLayout card = card();
+        long budget = store.budgetCents();
+        LinearLayout head = row();
+        head.addView(text("Orçamento mensal", 18, TEXT, true), weight(1));
+        if (budget > 0) {
+            TextView edit = text("Editar", 15, ACCENT, true);
+            edit.setGravity(Gravity.CENTER);
+            edit.setMinHeight(dp(48));
+            edit.setPadding(dp(12), 0, dp(4), 0);
+            edit.setClickable(true);
+            edit.setContentDescription("Editar orçamento mensal");
+            pressable(edit);
+            edit.setOnClickListener(v -> showBudgetEditor(monthly));
+            head.addView(edit);
+        }
+        card.addView(head);
+        gap(card, 8);
+        if (budget <= 0) {
+            card.addView(text("Defina um limite para acompanhar quanto "
+                    + "suas assinaturas ativas pesam por mês.",
+                    14, MUTED, false));
+            gap(card, 14);
+            Button define = button("Definir orçamento", ACCENT, Color.WHITE);
+            define.setLayoutParams(matchWrap());
+            define.setOnClickListener(v -> showBudgetEditor(monthly));
+            card.addView(define);
+            return card;
+        }
+
+        LinearLayout values = row();
+        values.addView(text(Sub.moneyRounded(monthly), 27, TEXT, true),
+                weight(1));
+        TextView limit = text("de " + Sub.money(budget), 15, MUTED, false);
+        limit.setGravity(Gravity.END);
+        values.addView(limit);
+        card.addView(values);
+        gap(card, 10);
+        int status = Sub.budgetStatus(monthly, budget);
+        int color = status == 3 ? RED : status == 2 ? AMBER : MINT;
+        card.addView(horizontalBar(monthly / budget, color));
+        gap(card, 8);
+        long diff = Math.abs(Math.round(monthly) - budget);
+        String message;
+        if (status == 3) {
+            message = "Acima do limite por " + Sub.money(diff) + ".";
+        } else if (diff == 0) {
+            message = "Você atingiu o limite do orçamento.";
+        } else if (status == 2) {
+            message = "Perto do limite: faltam " + Sub.money(diff) + ".";
+        } else {
+            message = "Dentro do orçamento: faltam " + Sub.money(diff) + ".";
+        }
+        card.addView(text(message, 14, color, true));
+        return card;
+    }
+
+    private void showBudgetEditor(double monthly) {
+        long budget = store.budgetCents();
+        LinearLayout shell = dialogShell();
+        shell.addView(text(budget > 0 ? "Editar orçamento mensal"
+                : "Definir orçamento mensal", 20, TEXT, true));
+        gap(shell, 6);
+        shell.addView(text("O Renova compara o limite com o valor mensal "
+                + "equivalente das assinaturas ativas e avisa no Resumo "
+                + "quando estiver perto ou acima.", 14, MUTED, false));
+        shell.addView(label("Limite por mês (R$)"));
+        EditText input = input("Ex.: 180,00",
+                InputType.TYPE_CLASS_NUMBER
+                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (budget > 0) input.setText(moneyInputText(budget));
+        input.setSelection(input.getText().length());
+        shell.addView(input);
+        TextView error = text("", 14, RED, true);
+        error.setPadding(0, dp(10), 0, 0);
+        error.setVisibility(View.GONE);
+        shell.addView(error);
+        gap(shell, 18);
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button save = button("Salvar orçamento", ACCENT, Color.WHITE);
+        save.setLayoutParams(matchWrap());
+        save.setOnClickListener(v -> {
+            long cents = Sub.parseMoney(input.getText().toString());
+            if (cents <= 0) {
+                error.setText("Informe um limite maior que zero, "
+                        + "por exemplo 180,00.");
+                error.setVisibility(View.VISIBLE);
+                input.requestFocus();
+                return;
+            }
+            store.setBudgetCents(cents);
+            haptic(getWindow().getDecorView());
+            toast(monthly > cents
+                    ? "Orçamento salvo. Suas assinaturas já passam do limite."
+                    : "Orçamento mensal salvo.");
+            dismissAnimated(holder[0]);
+            showMain();
+        });
+        shell.addView(save);
+        if (budget > 0) {
+            gap(shell, 10);
+            Button remove = button("Remover orçamento", SURFACE2, RED);
+            remove.setLayoutParams(matchWrap());
+            remove.setOnClickListener(v -> {
+                store.setBudgetCents(0);
+                toast("Orçamento mensal removido.");
+                dismissAnimated(holder[0]);
+                showMain();
+            });
+            shell.addView(remove);
+        }
+        gap(shell, 10);
+        Button cancel = button("Voltar", SURFACE2, TEXT);
+        cancel.setLayoutParams(matchWrap());
+        cancel.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(cancel);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    private LinearLayout summaryChartCard(long today) {
+        LinearLayout card = card();
+        card.addView(text("Pagamentos nos últimos 12 meses", 18, TEXT, true));
+        gap(card, 4);
+        card.addView(text("Toque numa barra para ver o mês",
+                13, MUTED, false));
+        long[] totals = Sub.last12MonthsCents(subs, today);
+        long max = 0;
+        for (long total : totals) max = Math.max(max, total);
+        if (max <= 0) {
+            gap(card, 14);
+            card.addView(text("Nenhum pagamento detalhado neste período.",
+                    15, TEXT, true));
+            gap(card, 6);
+            card.addView(text("Registre pagamentos anteriores no histórico "
+                    + "de uma assinatura para o gráfico ganhar forma. "
+                    + "Pagamentos antigos sem lançamento detalhado não entram.",
+                    14, MUTED, false));
+            return card;
+        }
+
+        String[] shortMonths = {"jan", "fev", "mar", "abr", "mai", "jun",
+                "jul", "ago", "set", "out", "nov", "dez"};
+        String[] fullMonths = {"janeiro", "fevereiro", "março", "abril",
+                "maio", "junho", "julho", "agosto", "setembro", "outubro",
+                "novembro", "dezembro"};
+        int[] todayParts = Sub.ymd(today);
+        int currentMonth = todayParts[0] * 12 + todayParts[1] - 1;
+        if (summaryChartSelected < 0 || summaryChartSelected > 11)
+            summaryChartSelected = 11;
+
+        gap(card, 14);
+        LinearLayout selectedRow = row();
+        TextView selectedMonth = text("", 15, TEXT, true);
+        selectedRow.addView(selectedMonth, weight(1));
+        TextView selectedValue = text("", 16, MINT, true);
+        selectedValue.setGravity(Gravity.END);
+        selectedRow.addView(selectedValue);
+        card.addView(selectedRow);
+        gap(card, 8);
+
+        LinearLayout bars = row();
+        bars.setGravity(Gravity.BOTTOM);
+        bars.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(170)));
+        View[] barViews = new View[12];
+        Runnable refreshSelection = () -> {
+            int monthIndex = currentMonth - 11 + summaryChartSelected;
+            int year = Math.floorDiv(monthIndex, 12);
+            int month = Math.floorMod(monthIndex, 12);
+            selectedMonth.setText(fullMonths[month] + " de " + year);
+            selectedValue.setText(Sub.money(totals[summaryChartSelected]));
+            for (int i = 0; i < barViews.length; i++) {
+                if (barViews[i] != null) {
+                    barViews[i].setBackground(rounded(
+                            i == summaryChartSelected ? MINT : ACCENT, 7));
+                }
+            }
+        };
+        for (int i = 0; i < 12; i++) {
+            final int index = i;
+            int monthIndex = currentMonth - 11 + i;
+            int year = Math.floorDiv(monthIndex, 12);
+            int month = Math.floorMod(monthIndex, 12);
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            column.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            column.setClickable(true);
+            column.setContentDescription(fullMonths[month] + " de " + year
+                    + ": " + Sub.money(totals[i]) + " em pagamentos");
+            pressable(column);
+            View bar = new View(this);
+            int height = totals[i] <= 0 ? 3
+                    : Math.max(10, (int) Math.round(124.0 * totals[i] / max));
+            bar.setLayoutParams(new LinearLayout.LayoutParams(dp(18), dp(height)));
+            bar.setBackground(rounded(
+                    i == summaryChartSelected ? MINT : ACCENT, 7));
+            barViews[i] = bar;
+            column.addView(bar);
+            gap(column, 8);
+            TextView monthLabel = text(shortMonths[month], 11, MUTED, false);
+            monthLabel.setGravity(Gravity.CENTER);
+            column.addView(monthLabel);
+            column.setOnClickListener(v -> {
+                summaryChartSelected = index;
+                refreshSelection.run();
+            });
+            bars.addView(column);
+        }
+        card.addView(bars);
+        refreshSelection.run();
+        gap(card, 10);
+        card.addView(text("Só lançamentos do histórico entram no gráfico.",
+                13, MUTED, false));
+        return card;
+    }
+
+    private LinearLayout summaryForecastCard(long today) {
+        LinearLayout card = card();
+        card.addView(text("Quanto vai sair", 18, TEXT, true));
+        gap(card, 8);
+        int[] periods = {30, 60, 90};
+        for (int i = 0; i < periods.length; i++) {
+            long[] forecast = Sub.forecast(subs, today, periods[i]);
+            LinearLayout line = row();
+            line.setPadding(0, dp(7), 0, dp(7));
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.addView(text("Próximos " + periods[i] + " dias",
+                    15, TEXT, true));
+            labels.addView(text(forecast[1]
+                    + (forecast[1] == 1 ? " cobrança" : " cobranças"),
+                    13, MUTED, false));
+            line.addView(labels, weight(1));
+            TextView amount = text(Sub.money(forecast[0]), 19,
+                    i == 0 ? AMBER : TEXT, true);
+            amount.setGravity(Gravity.END);
+            line.addView(amount);
+            card.addView(line);
+            if (i < periods.length - 1) card.addView(divider());
+        }
+        gap(card, 6);
+        card.addView(text("Conta cada cobrança ativa que cai no período, "
+                + "incluindo uma vencida uma única vez.",
+                13, MUTED, false));
+        return card;
+    }
+
+    private LinearLayout summaryCalendarCard(long today) {
+        LinearLayout card = card();
+        renderSummaryCalendar(card, today);
+        return card;
+    }
+
+    private void renderSummaryCalendar(LinearLayout card, long today) {
+        card.removeAllViews();
+        String[] fullMonths = {"janeiro", "fevereiro", "março", "abril",
+                "maio", "junho", "julho", "agosto", "setembro", "outubro",
+                "novembro", "dezembro"};
+        int[] todayParts = Sub.ymd(today);
+        int displayedMonth = todayParts[0] * 12 + todayParts[1] - 1
+                + summaryCalendarOffset;
+        int year = Math.floorDiv(displayedMonth, 12);
+        int month = Math.floorMod(displayedMonth, 12) + 1;
+        List<Sub.Charge> charges = Sub.chargesInMonth(subs, year, month);
+        Map<Long, List<Sub.Charge>> byDay = new LinkedHashMap<>();
+        Map<Long, Long> totalsByDay = new LinkedHashMap<>();
+        for (Sub.Charge charge : charges) {
+            List<Sub.Charge> dayCharges = byDay.get(charge.day);
+            if (dayCharges == null) {
+                dayCharges = new ArrayList<>();
+                byDay.put(charge.day, dayCharges);
+            }
+            dayCharges.add(charge);
+            Long total = totalsByDay.get(charge.day);
+            totalsByDay.put(charge.day,
+                    (total == null ? 0 : total) + charge.sub.priceCents);
+        }
+
+        int[] selectedParts = Sub.ymd(summaryCalendarSelectedDay);
+        if (summaryCalendarSelectedDay < 0
+                || selectedParts[0] != year || selectedParts[1] != month) {
+            summaryCalendarSelectedDay = summaryCalendarOffset == 0
+                    ? today
+                    : charges.isEmpty()
+                            ? Sub.epochDay(year, month, 1)
+                            : charges.get(0).day;
+        }
+
+        card.addView(text("Calendário de vencimentos", 18, TEXT, true));
+        gap(card, 10);
+        LinearLayout nav = row();
+        Button prev = button("<", SURFACE2, TEXT);
+        prev.setContentDescription("Mês anterior");
+        prev.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        prev.setEnabled(summaryCalendarOffset > -24);
+        prev.setAlpha(prev.isEnabled() ? 1f : 0.35f);
+        prev.setOnClickListener(v -> {
+            summaryCalendarOffset--;
+            renderSummaryCalendar(card, today);
+        });
+        nav.addView(prev);
+        TextView monthLabel = text(fullMonths[month - 1] + " de " + year,
+                17, TEXT, true);
+        monthLabel.setGravity(Gravity.CENTER);
+        nav.addView(monthLabel, weight(1));
+        Button next = button(">", SURFACE2, TEXT);
+        next.setContentDescription("Próximo mês");
+        next.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        next.setEnabled(summaryCalendarOffset < 36);
+        next.setAlpha(next.isEnabled() ? 1f : 0.35f);
+        next.setOnClickListener(v -> {
+            summaryCalendarOffset++;
+            renderSummaryCalendar(card, today);
+        });
+        nav.addView(next);
+        card.addView(nav);
+        gap(card, 10);
+
+        String[] weekdays = {"D", "S", "T", "Q", "Q", "S", "S"};
+        LinearLayout weekdayRow = row();
+        for (String weekday : weekdays) {
+            TextView label = text(weekday, 13, MUTED, true);
+            label.setGravity(Gravity.CENTER);
+            weekdayRow.addView(label, weight(1));
+        }
+        card.addView(weekdayRow);
+        gap(card, 4);
+
+        long firstDay = Sub.epochDay(year, month, 1);
+        int firstColumn = (int) Math.floorMod(firstDay + 4, 7);
+        int days = Sub.daysInMonth(year, month);
+        int weeks = (firstColumn + days + 6) / 7;
+        for (int week = 0; week < weeks; week++) {
+            LinearLayout weekRow = row();
+            for (int col = 0; col < 7; col++) {
+                int dayNumber = week * 7 + col - firstColumn + 1;
+                if (dayNumber < 1 || dayNumber > days) {
+                    View spacer = new View(this);
+                    spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, dp(52), 1));
+                    weekRow.addView(spacer);
+                    continue;
+                }
+                long day = Sub.epochDay(year, month, dayNumber);
+                boolean selected = day == summaryCalendarSelectedDay;
+                List<Sub.Charge> dayCharges = byDay.get(day);
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER);
+                cell.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, dp(52), 1));
+                if (selected) cell.setBackground(rounded(ACCENT, 14));
+                cell.setClickable(true);
+                pressable(cell);
+                long dayTotal = totalsByDay.containsKey(day)
+                        ? totalsByDay.get(day) : 0;
+                cell.setContentDescription(Sub.dateLabel(day)
+                        + (day == today ? ", hoje" : "")
+                        + (dayCharges == null
+                                ? ", sem cobranças"
+                                : ", " + dayCharges.size()
+                                        + (dayCharges.size() == 1
+                                                ? " cobrança de "
+                                                : " cobranças somando ")
+                                        + Sub.money(dayTotal)));
+                TextView number = text(String.valueOf(dayNumber), 16,
+                        selected ? Color.WHITE : day == today ? MINT : TEXT,
+                        selected || day == today);
+                number.setGravity(Gravity.CENTER);
+                cell.addView(number);
+                View dot = new View(this);
+                int dotColor = selected ? Color.WHITE
+                        : dayCharges == null ? SURFACE
+                        : PALETTE[Math.abs(dayCharges.get(0).sub.colorIndex)
+                                % PALETTE.length];
+                dot.setBackground(rounded(dotColor, 999));
+                LinearLayout.LayoutParams dotParams =
+                        new LinearLayout.LayoutParams(dp(7), dp(7));
+                dotParams.setMargins(0, dp(3), 0, 0);
+                dot.setLayoutParams(dotParams);
+                cell.addView(dot);
+                cell.setOnClickListener(v -> {
+                    summaryCalendarSelectedDay = day;
+                    renderSummaryCalendar(card, today);
+                });
+                weekRow.addView(cell);
+            }
+            card.addView(weekRow);
+        }
+
+        gap(card, 10);
+        card.addView(divider());
+        gap(card, 10);
+        List<Sub.Charge> selectedCharges =
+                byDay.get(summaryCalendarSelectedDay);
+        long selectedTotal = totalsByDay.containsKey(summaryCalendarSelectedDay)
+                ? totalsByDay.get(summaryCalendarSelectedDay) : 0;
+        LinearLayout selectedHead = row();
+        selectedHead.addView(text(Sub.dateLabel(summaryCalendarSelectedDay),
+                16, TEXT, true), weight(1));
+        if (selectedCharges != null) {
+            TextView total = text(Sub.money(selectedTotal) + " no dia",
+                    15, MINT, true);
+            total.setGravity(Gravity.END);
+            selectedHead.addView(total);
+        }
+        card.addView(selectedHead);
+        if (selectedCharges == null) {
+            gap(card, 6);
+            card.addView(text(charges.isEmpty()
+                    ? "Nenhuma cobrança ativa neste mês."
+                    : "Nenhuma cobrança neste dia. Toque num dia com ponto "
+                            + "para ver os vencimentos.",
+                    14, MUTED, false));
+        } else {
+            for (Sub.Charge charge : selectedCharges) {
+                LinearLayout line = row();
+                line.setPadding(0, dp(7), 0, dp(7));
+                LinearLayout labels = new LinearLayout(this);
+                labels.setOrientation(LinearLayout.VERTICAL);
+                labels.addView(text(charge.sub.name, 15, TEXT, true));
+                labels.addView(text(charge.sub.category + " · "
+                        + charge.sub.payment, 13, MUTED, false));
+                line.addView(labels, weight(1));
+                TextView amount = text(Sub.money(charge.sub.priceCents),
+                        15, TEXT, true);
+                amount.setGravity(Gravity.END);
+                line.addView(amount);
+                final Sub target = charge.sub;
+                line.setClickable(true);
+                line.setContentDescription("Abrir " + target.name);
+                pressable(line);
+                line.setOnClickListener(v -> {
+                    dialogOrigin = v;
+                    showDetail(target);
+                });
+                card.addView(line);
+            }
+        }
+    }
+
+    private LinearLayout summaryTopCard(double monthly) {
+        List<Sub> top = Sub.topExpensive(subs, 5);
+        if (top.isEmpty()) return null;
+        LinearLayout card = card();
+        card.addView(text("Assinaturas mais caras", 18, TEXT, true));
+        gap(card, 4);
+        card.addView(text("Valor mensal equivalente", 13, MUTED, false));
+        gap(card, 14);
+        double max = top.get(0).monthlyCents();
+        for (Sub s : top) {
+            double value = s.monthlyCents();
+            int percent = monthly > 0
+                    ? (int) Math.round(value * 100.0 / monthly) : 0;
+            LinearLayout line = row();
+            line.addView(text(s.name, 15, TEXT, true), weight(1));
+            TextView amount = text(Sub.moneyRounded(value)
+                    + " · " + percent + "%", 15, TEXT, true);
+            amount.setGravity(Gravity.END);
+            line.addView(amount);
+            final Sub target = s;
+            line.setClickable(true);
+            line.setContentDescription("Abrir " + target.name);
+            pressable(line);
+            line.setOnClickListener(v -> {
+                dialogOrigin = v;
+                showDetail(target);
+            });
+            card.addView(line);
+            gap(card, 5);
+            card.addView(horizontalBar(max > 0 ? value / max : 0,
+                    PALETTE[Math.abs(s.colorIndex) % PALETTE.length]));
+            gap(card, 12);
+        }
+        return card;
+    }
+
+    private LinearLayout summaryPaymentCard() {
+        Map<String, Double> byPayment = Sub.monthlyByPayment(subs);
+        if (byPayment.isEmpty()) return null;
+        LinearLayout card = card();
+        card.addView(text("Por forma de pagamento", 18, TEXT, true));
+        gap(card, 14);
+        double max = 0;
+        for (double value : byPayment.values()) max = Math.max(max, value);
+        int index = 0;
+        for (Map.Entry<String, Double> entry : byPayment.entrySet()) {
+            summaryBarRow(card, entry.getKey(),
+                    Sub.moneyRounded(entry.getValue()) + "/mês",
+                    max > 0 ? entry.getValue() / max : 0,
+                    PALETTE[index++ % PALETTE.length]);
+        }
+        return card;
+    }
+
     // ------------------------------------------------------------ ajustes
 
     private void buildSettingsTab(LinearLayout content) {
@@ -1959,7 +2500,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.13.0 · Bmsao"));
+                "Renova v1.14.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -2107,7 +2648,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.13.0", 18, TEXT, true));
+        card.addView(text("Renova v1.14.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "

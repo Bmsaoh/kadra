@@ -12,6 +12,7 @@ public class Store {
     private static final String KEY_SUBS = "subs_json";
     private static final String KEY_NEXT_ID = "next_id";
     private static final String KEY_TOUR_SEEN = "tour_seen";
+    private static final String KEY_BUDGET_CENTS = "monthly_budget_cents";
 
     private final SharedPreferences prefs;
 
@@ -37,6 +38,15 @@ public class Store {
 
     public void setTourSeen() {
         prefs.edit().putBoolean(KEY_TOUR_SEEN, true).apply();
+    }
+
+    /** Orcamento mensal em centavos; 0 = nao definido. */
+    public long budgetCents() {
+        return Math.max(0, prefs.getLong(KEY_BUDGET_CENTS, 0));
+    }
+
+    public void setBudgetCents(long cents) {
+        prefs.edit().putLong(KEY_BUDGET_CENTS, Math.max(0, cents)).apply();
     }
 
     public long nextId() {
