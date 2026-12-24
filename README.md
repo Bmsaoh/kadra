@@ -10,7 +10,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-194%20passando-34E6AA)
+![Testes](https://img.shields.io/badge/testes-195%20passando-34E6AA)
 ![Tamanho](https://img.shields.io/badge/APK-~117%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
@@ -63,7 +63,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Backup** | Exportar e importar em JSON (juntar ou substituir), incluindo os ícones |
 | **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app; salvamento automático e restauração ao trocar de aparelho |
 | **Widget** | Próxima cobrança e total por mês na tela inicial |
-| **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 4 passos; dá para pular e rever em Ajustes |
+| **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 5 passos; dá para pular e rever em Ajustes |
 | **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes) |
 | **Interface** | Tema escuro violeta/menta, animações fluidas com háptica e respeito ao "remover animações" do Android |
 
@@ -157,7 +157,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 194 testes, rodados também no
+Android, e é testada direto na JVM — 195 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash

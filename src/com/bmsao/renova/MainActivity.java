@@ -2500,7 +2500,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(4, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(5, "Sobre",
-                "Renova v1.14.0 · Bmsao"));
+                "Renova v1.14.1 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -2648,7 +2648,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.14.0", 18, TEXT, true));
+        card.addView(text("Renova v1.14.1", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
@@ -2718,23 +2718,24 @@ public class MainActivity extends Activity {
 
     private static final String[][] TOUR_TEXT = {
             {"Suas assinaturas num lugar só",
-                    "Veja quanto você gasta por mês e por ano, o que vence "
-                            + "nos próximos 30 dias e qual é a próxima cobrança, "
-                            + "tudo na tela inicial."},
+                    "Veja o total por mês e por ano, a próxima cobrança "
+                            + "e se você está dentro do orçamento mensal."},
             {"Adicione em segundos",
-                    "Toque no botão de adicionar, escolha uma sugestão ou "
-                            + "cadastre do zero: valor, ciclo, vencimento, "
-                            + "categoria, cor e ícone do seu jeito."},
+                    "Escolha uma sugestão ou cadastre do zero. Depois, "
+                            + "monte o histórico de pagamentos de cada "
+                            + "assinatura."},
             {"Nunca perca um vencimento",
-                    "O Renova avisa antes de cada cobrança. Quando pagar, "
-                            + "toque em \"Marcar como paga\" e a próxima data "
-                            + "avança sozinha, sem perder o dia certo."},
+                    "Receba lembretes e veja as cobranças no calendário. "
+                            + "Ao marcar como paga, a próxima data avança "
+                            + "sem perder o dia certo."},
+            {"Veja para onde o dinheiro vai",
+                    "Acompanhe o gráfico dos últimos 12 meses, a previsão "
+                            + "de 30, 60 e 90 dias e as assinaturas "
+                            + "mais caras."},
             {"Automação gratuita e privada",
-                    "Ative a leitura de notificações do banco ou importe "
-                            + "o extrato e o Renova detecta as cobranças. "
-                            + "Sem conectar conta de banco; e se quiser, "
-                            + "guarde um backup na nuvem para recuperar "
-                            + "em outro aparelho."}};
+                    "Detecte cobranças sem conectar a conta do banco e "
+                            + "guarde um backup na sua nuvem para "
+                            + "recuperar em outro aparelho."}};
 
     /** Primeira abertura: pergunta antes de mostrar qualquer tour. */
     private void maybeAskTour() {

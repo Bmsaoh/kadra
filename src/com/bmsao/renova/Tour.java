@@ -6,7 +6,7 @@ package com.bmsao.renova;
  */
 public final class Tour {
 
-    public static final int STEPS = 4;
+    public static final int STEPS = 5;
 
     private Tour() {}
 
@@ -14,7 +14,7 @@ public final class Tour {
      * Pergunta se quer o tour so na primeira abertura de verdade:
      * nunca viu o tour e ainda nao tem nenhuma assinatura. Quem ja
      * usa o app (atualizou de versao) nao e interrompido; pode rever
-     * o tour pela aba Resumo.
+     * o tour em Ajustes.
      */
     public static boolean shouldAsk(boolean tourSeen, boolean hasSubs) {
         return !tourSeen && !hasSubs;

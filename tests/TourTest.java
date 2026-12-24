@@ -27,7 +27,8 @@ public class TourTest {
         check("clamp acima", Tour.clamp(99) == Tour.STEPS - 1);
 
         // progresso e rotulos
-        check("progresso inicial", Tour.progress(0) == 0.25f);
+        check("tour tem cinco passos", Tour.STEPS == 5);
+        check("progresso inicial", Tour.progress(0) == 0.2f);
         check("progresso final", Tour.progress(Tour.STEPS - 1) == 1f);
         check("rotulo proximo", Tour.primaryLabel(0).equals("Próximo"));
         check("rotulo final comeca",

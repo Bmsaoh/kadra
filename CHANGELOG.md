@@ -4,6 +4,15 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.14.1] — 2026-12-24
+
+### Alterado
+
+- Tour inicial atualizado de 4 para 5 passos: totais e orçamento,
+  cadastro e histórico, lembretes e calendário, gráfico e previsão,
+  automação e backup. Ilustrações animadas novas para orçamento,
+  histórico, calendário, gráfico/previsão e backup.
+
 ## [1.14.0] — 2026-12-24
 
 ### Adicionado
