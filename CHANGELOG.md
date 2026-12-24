@@ -4,6 +4,23 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.16.1] — 2026-12-24
+
+### Adicionado
+
+- Atualização direto pelo app: quando houver versão nova, o aviso
+  e Ajustes → Atualizações ganham o botão "Baixar e atualizar",
+  que baixa o APK oficial da release no GitHub com progresso e
+  abre o instalador do Android para confirmar a instalação por
+  cima, mantendo seus dados. Abrir a release no navegador
+  continua como alternativa. A permissão de instalar aplicativos
+  só é pedida ao tocar em atualizar, e o app só baixa do endereço
+  oficial da release — se o arquivo não tiver a assinatura
+  oficial, o próprio Android recusa a instalação. O aviso de
+  nova versão e Ajustes → Atualizações também mostram as
+  novidades da versão, vindas das notas da release, para você
+  decidir atualizar sabendo o que muda.
+
 ## [1.16.0] — 2026-12-24
 
 ### Adicionado

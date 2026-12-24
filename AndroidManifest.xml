@@ -1,18 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bmsao.renova"
-    android:versionCode="28"
-    android:versionName="1.16.0">
+    android:versionCode="29"
+    android:versionName="1.16.1">
 
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="34" />
 
     <!-- Internet: so o verificador de atualizacoes (consulta a
-         release mais recente no GitHub, sem enviar dado nenhum).
+         release mais recente no GitHub e, se a pessoa tocar em
+         atualizar, baixa o APK oficial de la; sem enviar dado).
          O backup na nuvem e um arquivo no app de nuvem da pessoa.
          Notificacoes: lembrete. Boot: reagendar lembretes. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Instalar a atualizacao baixada pelo proprio app. O Android
+         so libera depois que a pessoa autoriza nas configuracoes,
+         e o Renova so pede isso ao tocar em "Baixar e atualizar". -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Biometria: bloqueio opcional ao abrir o app. -->
@@ -61,6 +67,17 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Serve so o APK de atualizacao do cache ao instalador
+             do sistema, com grant de leitura neste caminho unico. -->
+        <provider
+            android:name=".UpdateProvider"
+            android:authorities="com.bmsao.renova.updateprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <grant-uri-permission
+                android:path="/renova-update.apk" />
+        </provider>
 
         <receiver
             android:name=".RenovaWidget"

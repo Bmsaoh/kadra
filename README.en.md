@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-no%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Updates](https://img.shields.io/badge/updates-GitHub-8B5CF6)
-![Tests](https://img.shields.io/badge/tests-216%20passing-34E6AA)
-![Size](https://img.shields.io/badge/APK-~129%20KB-151A24)
+![Tests](https://img.shields.io/badge/tests-252%20passing-34E6AA)
+![Size](https://img.shields.io/badge/APK-~133%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -44,7 +44,7 @@ their server. Renova goes the other way:
 | --- | --- |
 | **Nothing leaves the device** | No account, no server. Your subscriptions live only on your phone; the only network use is the optional update check. |
 | **Free automation** | Detects charges by reading your banking apps' notifications (with your permission) and by importing OFX/CSV statements. |
-| **Truly lightweight** | ~129 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
+| **Truly lightweight** | ~137 KB APK, pure Java, no third-party libraries and no native code — a single APK for every architecture. |
 
 ## Features
 
@@ -63,7 +63,7 @@ their server. Renova goes the other way:
 | **Cloud backup** | Backup file in your cloud (Drive, OneDrive or Dropbox) through Android's file picker, no in-app login; auto-save and restore on a new device |
 | **Widget** | Next three charges and monthly total on the home screen; tapping a charge opens its details |
 | **Intro tour** | On first launch the app asks if you want a 5-step animated tour; skippable and replayable in Settings |
-| **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings) |
+| **Updates** | Automatic checker for new versions on GitHub releases (can be turned off in Settings), with download and install right from the app or via the browser |
 | **Theme** | Light, dark or system in Settings, across the whole app |
 | **Share summary** | Preview and send as text or image with totals, next charge and top categories, without notes or payment methods |
 | **Biometrics** | Optional lock when opening the app, with fingerprint, face or the device credential |
@@ -116,14 +116,26 @@ flowchart LR
 - Notification reading is optional, authorized by you, and restricted to
   known banking apps — filtering by package happens before any text is read.
 - Permissions: notifications (reminders), boot (rescheduling reminders),
-  internet (update check only) and biometrics (optional app lock).
+  internet (update check and, only when you tap "Download and update",
+  downloading the official release APK), biometrics (optional app lock)
+  and install apps — the last one is only requested when you tap
+  "Download and update", so Android can install the update downloaded
+  by the app itself, always with your confirmation on the system
+  screen. The app only downloads from the official release address,
+  and Android itself refuses to install over it if the file does not
+  carry the official signature. Downloading via the browser remains
+  available.
 
 ## Install
 
 1. Download the APK from the
    [**latest release**](https://github.com/Bmsaoh/renova/releases/latest).
 2. Open the file and allow installs from unknown apps if Android asks.
-3. Done — no account, nothing to connect.
+3. Done — no account, nothing to connect. For later versions, the
+   app itself warns you, shows what's new in that version, and
+   offers to download and update right from it (Android confirms
+   the install over the previous version, keeping your data) or to
+   open the release in the browser.
 
 Requires **Android 8.0 (API 26) or newer**. Since the app is pure Java with no
 native code, the same APK runs on ARM, ARM64, x86 and x86_64.
@@ -155,7 +167,7 @@ repository, see `.gitignore`).
 
 The pure logic lives in `Sub.java` (dates, cycles, totals, filters, backup)
 and `Detect.java` (OFX/CSV statements, recurrence, notifications), with no
-Android dependency, tested directly on the JVM — 216 tests, also run in
+Android dependency, tested directly on the JVM — 252 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push:
 

@@ -10,8 +10,8 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-sem%20Gradle-ED8B00?logo=openjdk&logoColor=white)
 ![Nuvem opcional](https://img.shields.io/badge/nuvem-opcional-8B5CF6)
-![Testes](https://img.shields.io/badge/testes-216%20passando-34E6AA)
-![Tamanho](https://img.shields.io/badge/APK-~129%20KB-151A24)
+![Testes](https://img.shields.io/badge/testes-252%20passando-34E6AA)
+![Tamanho](https://img.shields.io/badge/APK-~133%20KB-151A24)
 
 **[Português](README.md) · [English](README.en.md)**
 
@@ -45,7 +45,7 @@ num servidor. O Renova faz o caminho inverso:
 | --- | --- |
 | **Você manda nos dados** | Sem servidor próprio e sem conta obrigatória. Suas assinaturas ficam no celular — e, se você quiser, uma cópia na sua nuvem. |
 | **Automação gratuita** | Detecta cobranças lendo as notificações dos apps do seu banco (com a sua autorização) e importando extratos OFX/CSV. |
-| **Leve de verdade** | APK de ~129 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
+| **Leve de verdade** | APK de ~137 KB, Java puro, sem bibliotecas de terceiros e sem código nativo — um único APK para todas as arquiteturas. |
 
 ## Funcionalidades
 
@@ -64,7 +64,7 @@ num servidor. O Renova faz o caminho inverso:
 | **Backup na nuvem** | Arquivo de backup na sua nuvem (Drive, OneDrive ou Dropbox) pelo seletor do Android, sem login no app; salvamento automático e restauração ao trocar de aparelho |
 | **Widget** | Próximas três cobranças e total por mês na tela inicial; tocar numa cobrança abre os detalhes |
 | **Tour inicial** | Na primeira abertura o app pergunta se você quer um tour animado de 5 passos; dá para pular e rever em Ajustes |
-| **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes) |
+| **Atualizações** | Verificador automático de novas versões nas releases do GitHub (desligável em Ajustes), com download e instalação direto pelo app ou pelo navegador |
 | **Tema** | Claro, escuro ou do sistema em Ajustes, no app inteiro |
 | **Compartilhar resumo** | Prévia e envio como texto ou imagem com totais, próxima cobrança e maiores categorias, sem notas nem formas de pagamento |
 | **Biometria** | Bloqueio opcional ao abrir o app, com digital, rosto ou senha do aparelho |
@@ -110,8 +110,11 @@ flowchart LR
 ## Privacidade
 
 - A internet só é usada pelo **verificador de atualizações**
-  (consulta a release mais recente no GitHub, sem enviar dado
-  nenhum; pode desligar em Ajustes). O backup na nuvem opcional é
+  (consulta a release mais recente no GitHub e, se você tocar em
+  "Baixar e atualizar", baixa o APK oficial de lá; sem enviar dado
+  nenhum e pode desligar em Ajustes). O app só baixa do endereço
+  oficial da release, e se o arquivo não tiver a assinatura
+  oficial o próprio Android recusa instalar por cima. O backup na nuvem opcional é
   um arquivo guardado pelo seu app de nuvem (Drive, OneDrive ou
   Dropbox), escolhido pelo seletor do Android.
 - Assinaturas, extrato importado e cobranças detectadas ficam no
@@ -120,8 +123,12 @@ flowchart LR
   apps bancários conhecidos — o filtro por pacote acontece antes de qualquer
   texto ser lido.
 - Permissões: notificações (lembretes), boot (reagendar lembretes),
-  internet (verificador de atualizações) e biometria (bloqueio
-  opcional ao abrir).
+  internet (verificador de atualizações), biometria (bloqueio
+  opcional ao abrir) e instalar aplicativos — esta última só é
+  pedida quando você toca em "Baixar e atualizar", para o Android
+  instalar a atualização baixada pelo próprio app, sempre com a
+  sua confirmação na tela do sistema. Quem preferir pode continuar
+  baixando pelo navegador.
 
 ## Instalação
 
@@ -129,7 +136,11 @@ flowchart LR
    [**release mais recente**](https://github.com/Bmsaoh/renova/releases/latest).
 2. Abra o arquivo e permita a instalação de apps desconhecidos, se o Android
    pedir.
-3. Pronto — não precisa criar conta nem conectar nada.
+3. Pronto — não precisa criar conta nem conectar nada. Nas próximas
+   versões, o próprio app avisa mostrando as novidades da versão
+   e oferece baixar e atualizar direto por ele (o Android confirma
+   a instalação por cima, mantendo seus dados) ou abrir a release
+   no navegador.
 
 Requer **Android 8.0 (API 26) ou superior**. Como o app é Java puro, sem
 código nativo, o mesmo APK funciona em ARM, ARM64, x86 e x86_64.
@@ -161,7 +172,7 @@ repositório, veja o `.gitignore`).
 
 A lógica pura fica em `Sub.java` (datas, ciclos, totais, filtros, backup) e
 `Detect.java` (extrato OFX/CSV, recorrência, notificações), sem depender do
-Android, e é testada direto na JVM — 216 testes, rodados também no
+Android, e é testada direto na JVM — 252 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push:
 
 ```bash
@@ -195,6 +206,7 @@ renova/
 │   ├── Reminders.java       # lembretes de vencimento
 │   ├── Cloud.java           # envelope do backup na nuvem
 │   ├── Update.java          # verificador de atualizações
+│   ├── UpdateProvider.java  # serve o APK baixado ao instalador
 │   ├── Store.java           # persistência local
 │   ├── Tour.java            # tour inicial
 │   ├── TourArtView.java     # ilustrações animadas do tour

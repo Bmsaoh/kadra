@@ -36,6 +36,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -130,6 +131,16 @@ public class MainActivity extends Activity {
     private Runnable authFailure;
     private TextView lockStatus;
     private byte[] pendingShareImage;
+    // Atualizacao conhecida (release mais nova ja vista na checagem).
+    private String knownUpdateTag;
+    private String knownUpdateUrl;
+    private String knownAssetUrl;
+    private long knownAssetSize;
+    private String knownUpdateNotes;
+    private boolean awaitingInstallPermission;
+    private boolean updateDownloading;
+    private volatile boolean updateCancel;
+    private volatile java.net.HttpURLConnection updateConnection;
     private long summaryCalendarSelectedDay = -1;
     private LinearLayout listContainer;
 
@@ -176,6 +187,17 @@ public class MainActivity extends Activity {
                 && !historyOpen) {
             subs = store.load();
             showMain();
+        }
+        if (awaitingInstallPermission && unlocked) {
+            awaitingInstallPermission = false;
+            if (canInstallUpdates()) {
+                startUpdateDownload();
+            } else {
+                toast("Sem a permissão de instalar, o Renova não "
+                        + "consegue atualizar pelo app. Você pode "
+                        + "baixar pelo navegador em Ajustes → "
+                        + "Atualizações.");
+            }
         }
     }
 
@@ -2695,7 +2717,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(7, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(8, "Sobre",
-                "Renova v1.16.0 · Bmsao"));
+                "Renova v1.16.1 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -3256,7 +3278,45 @@ public class MainActivity extends Activity {
         return !"0".equals(cloudPref("update_auto"));
     }
 
+    /** Carrega a atualizacao conhecida salva, se ainda for nova. */
+    private void loadKnownUpdate() {
+        if (knownUpdateTag != null) return;
+        String tag = cloudPref("update_known_tag");
+        if (tag == null || !Update.isNewer(appVersion(), tag)) return;
+        knownUpdateTag = tag;
+        knownUpdateNotes = cloudPref("update_known_notes");
+        knownUpdateUrl = cloudPref("update_known_url");
+        if (knownUpdateUrl == null) knownUpdateUrl = Update.RELEASES_URL;
+        String asset = cloudPref("update_known_asset");
+        long size = -1;
+        try {
+            String raw = cloudPref("update_known_size");
+            size = raw == null ? -1 : Long.parseLong(raw);
+        } catch (NumberFormatException ignored) {}
+        if (Update.isOfficialApkUrl(asset, tag)
+                && Update.isDownloadableSize(size)) {
+            knownAssetUrl = asset;
+            knownAssetSize = size;
+        }
+    }
+
+    private void rememberKnownUpdate(String tag, String url,
+                                     Update.Asset asset, String notes) {
+        knownUpdateTag = tag;
+        knownUpdateUrl = url;
+        knownUpdateNotes = notes == null || notes.isEmpty() ? null : notes;
+        knownAssetUrl = asset == null ? null : asset.url;
+        knownAssetSize = asset == null ? 0 : asset.size;
+        cloudPut("update_known_tag", tag);
+        cloudPut("update_known_url", url);
+        cloudPut("update_known_asset", knownAssetUrl);
+        cloudPut("update_known_size",
+                asset == null ? null : String.valueOf(asset.size));
+        cloudPut("update_known_notes", knownUpdateNotes);
+    }
+
     private LinearLayout updateCard() {
+        loadKnownUpdate();
         LinearLayout card = card();
         card.addView(text("Atualizações", 18, TEXT, true));
         gap(card, 6);
@@ -3265,6 +3325,46 @@ public class MainActivity extends Activity {
                 + "GitHub e avisa se houver uma nova. É a única "
                 + "coisa que usa internet, e nenhum dado seu é "
                 + "enviado.", 14, MUTED, false));
+        gap(card, 8);
+        card.addView(text("Quando houver versão nova, dá para "
+                + "baixar e atualizar direto pelo app: o Renova "
+                + "baixa o APK oficial da release e o Android pede "
+                + "a sua confirmação para instalar por cima, "
+                + "mantendo seus dados. Na primeira vez o Android "
+                + "pede para permitir que o Renova instale apps; "
+                + "ele só pede isso quando você toca em atualizar. "
+                + "Se o arquivo não tiver a assinatura oficial, o "
+                + "próprio Android recusa a instalação.",
+                14, MUTED, false));
+        if (knownUpdateTag != null) {
+            gap(card, 12);
+            card.addView(text("Nova versão disponível: "
+                    + knownUpdateTag
+                    + (knownAssetUrl != null
+                            ? " (" + sizeLabel(knownAssetSize) + ")"
+                            : "") + ".", 15, TEXT, true));
+            if (knownUpdateNotes != null
+                    && !knownUpdateNotes.isEmpty()) {
+                gap(card, 12);
+                card.addView(text("Novidades", 16, TEXT, true));
+                gap(card, 6);
+                card.addView(text(knownUpdateNotes, 15, MUTED, false));
+            }
+            if (knownAssetUrl != null) {
+                gap(card, 10);
+                Button download = button("Baixar e atualizar",
+                        ACCENT, Color.WHITE);
+                download.setLayoutParams(matchWrap());
+                download.setOnClickListener(v -> requestUpdateInstall());
+                card.addView(download);
+            }
+            gap(card, 10);
+            Button browser = button("Abrir no navegador",
+                    SURFACE2, TEXT);
+            browser.setLayoutParams(matchWrap());
+            browser.setOnClickListener(v -> openInBrowser(knownUpdateUrl));
+            card.addView(browser);
+        }
         gap(card, 12);
         CheckBox auto = new CheckBox(this);
         auto.setText("Verificar automaticamente (1 vez por dia)");
@@ -3297,7 +3397,8 @@ public class MainActivity extends Activity {
         cloudPut("update_last_check",
                 String.valueOf(System.currentTimeMillis()));
         new Thread(() -> {
-            String tag = null, url = null;
+            String tag = null, url = null, notes = "";
+            Update.Asset asset = null;
             try {
                 java.net.HttpURLConnection conn =
                         (java.net.HttpURLConnection) new java.net.URL(
@@ -3313,10 +3414,15 @@ public class MainActivity extends Activity {
                             new java.io.ByteArrayOutputStream();
                     byte[] buf = new byte[4096];
                     int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        if (out.size() > 2 * 1024 * 1024) break;
+                    }
                     String json = out.toString("UTF-8");
                     tag = Update.jsonString(json, "tag_name");
                     url = Update.jsonString(json, "html_url");
+                    asset = Update.assetFor(json, tag);
+                    notes = Update.releaseNotes(json);
                 }
                 conn.disconnect();
             } catch (Exception ignored) {
@@ -3324,10 +3430,15 @@ public class MainActivity extends Activity {
             }
             final String foundTag = tag;
             final String foundUrl = url == null ? Update.RELEASES_URL : url;
+            final Update.Asset foundAsset = asset;
+            final String foundNotes = notes;
             runOnUiThread(() -> {
                 if (foundTag != null
                         && Update.isNewer(appVersion(), foundTag)) {
-                    showUpdateDialog(foundTag, foundUrl);
+                    rememberKnownUpdate(foundTag, foundUrl,
+                            foundAsset, foundNotes);
+                    showUpdateDialog(foundTag, foundUrl,
+                            foundAsset, foundNotes, false);
                 } else if (announce) {
                     toast(foundTag == null
                             ? "Não consegui verificar agora. "
@@ -3339,37 +3450,353 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void showUpdateDialog(String tag, String url) {
+    private String sizeLabel(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024)
+            return Math.round(bytes / 1024.0) + " KB";
+        return String.format(java.util.Locale.forLanguageTag("pt-BR"),
+                "%.1f MB", bytes / (1024.0 * 1024));
+    }
+
+    private void openInBrowser(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) {
+            toast("Não consegui abrir o navegador.");
+        }
+    }
+
+    private void showUpdateDialog(String tag, String url,
+                                  Update.Asset asset, String notes,
+                                  boolean simulated) {
         LinearLayout shell = dialogShell();
         shell.addView(text("Nova versão disponível", 20, TEXT, true));
         gap(shell, 8);
         shell.addView(text("O Renova " + tag + " já saiu (você está "
-                + "na " + appVersion() + "). Quer abrir a página "
-                + "da release para baixar?", 15, MUTED, false));
+                + "na " + appVersion() + ")."
+                + (asset != null
+                        ? " Baixar e atualizar leva "
+                                + sizeLabel(asset.size)
+                                + " e o Android confirma a instalação "
+                                + "por cima, mantendo seus dados."
+                        : " Quer abrir a página da release para baixar?")
+                + (simulated
+                        ? "\n\nSimulação: nada será "
+                                + "baixado nem instalado."
+                        : ""), 15, MUTED, false));
+        if (notes != null && !notes.trim().isEmpty()) {
+            gap(shell, 14);
+            shell.addView(text("Novidades", 16, TEXT, true));
+            gap(shell, 8);
+            shell.addView(updateNotesView(notes.trim()));
+        }
         gap(shell, 18);
         final AlertDialog[] holder = new AlertDialog[1];
-        Button open = button("Abrir release", ACCENT, Color.WHITE);
-        open.setLayoutParams(matchWrap());
-        open.setOnClickListener(v -> {
+        if (asset != null || simulated) {
+            Button download = button("Baixar e atualizar",
+                    ACCENT, Color.WHITE);
+            download.setLayoutParams(matchWrap());
+            download.setOnClickListener(v -> {
+                dismissAnimated(holder[0]);
+                if (simulated) {
+                    toast("Simulação: nada foi baixado nem instalado.");
+                } else {
+                    requestUpdateInstall();
+                }
+            });
+            shell.addView(download);
+            gap(shell, 10);
+        }
+        Button browser = button("Abrir no navegador",
+                asset != null || simulated ? SURFACE2 : ACCENT,
+                asset != null || simulated ? TEXT : Color.WHITE);
+        browser.setLayoutParams(matchWrap());
+        browser.setOnClickListener(v -> {
             dismissAnimated(holder[0]);
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse(url)));
-            } catch (Exception ignored) {}
+            if (simulated)
+                toast("Simulação: o navegador não foi aberto.");
+            else openInBrowser(url);
         });
-        shell.addView(open);
+        shell.addView(browser);
         gap(shell, 10);
         Button later = button("Depois", SURFACE2, TEXT);
         later.setLayoutParams(matchWrap());
         later.setOnClickListener(v -> dismissAnimated(holder[0]));
         shell.addView(later);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    /** Novidades em area rolavel: botoes do dialogo sempre visiveis. */
+    private ScrollView updateNotesView(String notes) {
+        TextView body = text(notes, 15, TEXT, false);
+        body.setPadding(dp(14), dp(12), dp(14), dp(12));
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, heightSpec);
+                int maxHeight = Math.round(getResources()
+                        .getDisplayMetrics().heightPixels * 0.40f);
+                if (getMeasuredHeight() > maxHeight)
+                    setMeasuredDimension(getMeasuredWidth(), maxHeight);
+            }
+        };
+        scroll.setBackground(roundedStroke(SURFACE2, 16, BORDER));
+        scroll.setContentDescription("Novidades da atualização");
+        // Rolar as novidades sem arrastar o dialogo inteiro junto.
+        scroll.setOnTouchListener((v, e) -> {
+            v.getParent().requestDisallowInterceptTouchEvent(true);
+            return false;
+        });
+        scroll.addView(body, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    /** O Android ja liberou este app para instalar atualizacoes? */
+    private boolean canInstallUpdates() {
+        return Build.VERSION.SDK_INT < 26
+                || getPackageManager().canRequestPackageInstalls();
+    }
+
+    /**
+     * Toque em "Baixar e atualizar": primeiro a permissao de
+     * instalar (so pedida aqui, com explicacao), depois o download.
+     */
+    private void requestUpdateInstall() {
+        loadKnownUpdate();
+        if (knownAssetUrl == null
+                || !Update.isOfficialApkUrl(knownAssetUrl, knownUpdateTag)) {
+            openInBrowser(knownUpdateUrl == null
+                    ? Update.RELEASES_URL : knownUpdateUrl);
+            return;
+        }
+        if (updateDownloading) return;
+        if (canInstallUpdates()) {
+            startUpdateDownload();
+            return;
+        }
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Permitir instalar a atualização",
+                20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("Para atualizar pelo app, o Android "
+                + "precisa da sua permissão para o Renova instalar "
+                + "apps. Toque em abrir as configurações, ative "
+                + "\"Permitir desta fonte\" para o Renova e volte: "
+                + "o download continua sozinho. A confirmação "
+                + "final da instalação continua sendo sua, na tela "
+                + "do Android.", 15, MUTED, false));
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button open = button("Abrir configurações", ACCENT, Color.WHITE);
+        open.setLayoutParams(matchWrap());
+        open.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            awaitingInstallPermission = true;
+            try {
+                Intent intent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            } catch (Exception e) {
+                awaitingInstallPermission = false;
+                toast("Não consegui abrir as configurações. "
+                        + "Você pode baixar pelo navegador.");
+            }
+        });
+        shell.addView(open);
+        gap(shell, 10);
+        Button cancel = button("Cancelar", SURFACE2, TEXT);
+        cancel.setLayoutParams(matchWrap());
+        cancel.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(cancel);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    /** Baixa o APK oficial para o cache, com progresso e cancelar. */
+    private void startUpdateDownload() {
+        if (updateDownloading || knownAssetUrl == null) return;
+        if (!Update.isOfficialApkUrl(knownAssetUrl, knownUpdateTag)) {
+            showUpdateError("O endereço de download não é o oficial "
+                    + "da release, então nada foi baixado.");
+            return;
+        }
+        updateDownloading = true;
+        updateCancel = false;
+        final String assetUrl = knownAssetUrl;
+        final long expectedSize = knownAssetSize;
+
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Baixando atualização", 20, TEXT, true));
+        gap(shell, 8);
+        TextView status = text("Renova " + knownUpdateTag + " · "
+                + sizeLabel(expectedSize), 15, MUTED, false);
+        shell.addView(status);
+        gap(shell, 14);
+        ProgressBar bar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(0);
+        bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(BORDER));
+        bar.setLayoutParams(matchWrap());
+        bar.setContentDescription("Progresso do download da atualização");
+        shell.addView(bar);
+        gap(shell, 14);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button cancel = button("Cancelar download", SURFACE2, TEXT);
+        cancel.setLayoutParams(matchWrap());
+        cancel.setOnClickListener(v -> {
+            updateCancel = true;
+            java.net.HttpURLConnection conn = updateConnection;
+            if (conn != null) conn.disconnect();
+        });
+        shell.addView(cancel);
         holder[0] = styledDialog(shell);
+        holder[0].setCancelable(false);
+        holder[0].setCanceledOnTouchOutside(false);
+        holder[0].show();
+
+        new Thread(() -> {
+            String error = null;
+            java.io.File tmp = new java.io.File(getCacheDir(),
+                    UpdateProvider.FILE_NAME + ".tmp");
+            java.io.File dest = new java.io.File(getCacheDir(),
+                    UpdateProvider.FILE_NAME);
+            try {
+                java.net.HttpURLConnection conn =
+                        (java.net.HttpURLConnection) new java.net.URL(
+                                assetUrl).openConnection();
+                updateConnection = conn;
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(15000);
+                conn.setRequestProperty("User-Agent", "Renova");
+                conn.setRequestProperty("Accept",
+                        "application/vnd.android.package-archive");
+                int code = conn.getResponseCode();
+                if (code != 200)
+                    throw new java.io.IOException("HTTP " + code);
+                long total = conn.getContentLengthLong();
+                if (total <= 0) total = expectedSize;
+                if (total > Update.MAX_APK_BYTES)
+                    throw new java.io.IOException("arquivo grande demais");
+                long done = 0;
+                int lastPercent = -1;
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.OutputStream out =
+                             new java.io.FileOutputStream(tmp)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (updateCancel)
+                            throw new java.io.IOException("cancelado");
+                        done += n;
+                        if (done > Update.MAX_APK_BYTES)
+                            throw new java.io.IOException(
+                                    "arquivo grande demais");
+                        out.write(buf, 0, n);
+                        int percent = Update.progressPercent(done, total);
+                        if (percent != lastPercent) {
+                            lastPercent = percent;
+                            final int p = percent;
+                            final long d = done;
+                            final long t = total;
+                            runOnUiThread(() -> {
+                                if (p >= 0) bar.setProgress(p);
+                                status.setText("Renova " + knownUpdateTag
+                                        + " · " + sizeLabel(d) + " de "
+                                        + sizeLabel(t)
+                                        + (p >= 0 ? " (" + p + "%)" : ""));
+                            });
+                        }
+                    }
+                }
+                conn.disconnect();
+                if (updateCancel)
+                    throw new java.io.IOException("cancelado");
+                if (done == 0)
+                    throw new java.io.IOException("download vazio");
+                if (dest.exists() && !dest.delete())
+                    throw new java.io.IOException("cache ocupado");
+                if (!tmp.renameTo(dest))
+                    throw new java.io.IOException("cache indisponível");
+            } catch (Exception e) {
+                error = updateCancel ? "cancelado"
+                        : "Não consegui baixar a atualização. "
+                                + "Confira a conexão e tente de novo.";
+                tmp.delete();
+            } finally {
+                updateConnection = null;
+            }
+            final String result = error;
+            runOnUiThread(() -> {
+                updateDownloading = false;
+                if (holder[0] != null && holder[0].isShowing())
+                    holder[0].dismiss();
+                if (result == null) {
+                    openUpdateInstaller();
+                } else if ("cancelado".equals(result)) {
+                    toast("Download cancelado.");
+                } else {
+                    showUpdateError(result);
+                }
+            });
+        }).start();
+    }
+
+    /** Abre o instalador do Android com o APK baixado do cache. */
+    private void openUpdateInstaller() {
+        java.io.File dest = new java.io.File(getCacheDir(),
+                UpdateProvider.FILE_NAME);
+        if (!dest.isFile()) {
+            showUpdateError("O arquivo da atualização não foi "
+                    + "encontrado. Tente baixar de novo.");
+            return;
+        }
+        Uri uri = Uri.parse("content://" + getPackageName()
+                + ".updateprovider/" + UpdateProvider.FILE_NAME);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, UpdateProvider.MIME);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            showUpdateError("Não consegui abrir o instalador do "
+                    + "Android. Você pode baixar pelo navegador.");
+        }
+    }
+
+    private void showUpdateError(String message) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Atualização não concluída", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text(message, 15, MUTED, false));
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button browser = button("Abrir no navegador",
+                ACCENT, Color.WHITE);
+        browser.setLayoutParams(matchWrap());
+        browser.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            openInBrowser(knownUpdateUrl == null
+                    ? Update.RELEASES_URL : knownUpdateUrl);
+        });
+        shell.addView(browser);
+        gap(shell, 10);
+        Button close = button("Fechar", SURFACE2, TEXT);
+        close.setLayoutParams(matchWrap());
+        close.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(close);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
         holder[0].show();
     }
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.16.0", 18, TEXT, true));
+        card.addView(text("Renova v1.16.1", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
