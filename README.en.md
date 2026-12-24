@@ -30,7 +30,11 @@ charge is due, and get reminded beforehand — with free automatic charge
 detection and no server.
 
 <div align="center">
-<img src="docs/preview.svg" alt="Illustrative preview of Renova's Subscriptions, Summary with budget and chart, and Payment history screens" width="92%">
+<img src="docs/screenshots/en-1.png" alt="Renova Subscriptions screen" width="31%">
+<img src="docs/screenshots/en-2.png" alt="Renova Summary screen" width="31%">
+<img src="docs/screenshots/en-3.png" alt="Renova Settings screen" width="31%">
+<br>
+<sub>Interface screenshots with fictional sample data.</sub>
 <br>
 <sub>Illustrative interface preview with sample data. The app UI is available in Portuguese and English.</sub>
 </div>

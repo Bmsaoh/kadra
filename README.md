@@ -31,7 +31,11 @@ gratuita de cobranças, sem servidor próprio e com backup opcional
 no Google Drive, OneDrive ou Dropbox.
 
 <div align="center">
-<img src="docs/preview.svg" alt="Prévia ilustrativa das telas Assinaturas, Resumo com orçamento e gráfico, e Histórico de pagamentos do Renova" width="92%">
+<img src="docs/screenshots/pt-1.png" alt="Tela Assinaturas do Renova" width="31%">
+<img src="docs/screenshots/pt-2.png" alt="Tela Resumo do Renova" width="31%">
+<img src="docs/screenshots/pt-3.png" alt="Tela Ajustes do Renova" width="31%">
+<br>
+<sub>Capturas da interface com dados fictícios de exemplo.</sub>
 <br>
 <sub>Prévia ilustrativa da interface, com dados de exemplo.</sub>
 </div>
