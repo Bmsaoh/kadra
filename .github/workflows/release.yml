@@ -65,7 +65,7 @@ jobs:
       - name: Compilar APK
         run: |
           bash build.sh
-          cp Renova.apk "Renova-v${{ inputs.version }}.apk"
+          cp Kadra.apk "Kadra-v${{ inputs.version }}.apk"
 
       - name: Preparar notas da release
         env:
@@ -98,6 +98,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
-          name: Renova v${{ inputs.version }}
-          files: Renova-v${{ inputs.version }}.apk
+          name: Kadra v${{ inputs.version }}
+          files: Kadra-v${{ inputs.version }}.apk
           body_path: release-notes.md
