@@ -36,8 +36,6 @@ no Google Drive, OneDrive ou Dropbox.
 <img src="docs/screenshots/pt-3.png" alt="Tela Ajustes do Renova" width="31%">
 <br>
 <sub>Capturas da interface com dados fictícios de exemplo.</sub>
-<br>
-<sub>Prévia ilustrativa da interface, com dados de exemplo.</sub>
 </div>
 
 ## Por que o Renova?

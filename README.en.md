@@ -34,8 +34,6 @@ detection and no server.
 <img src="docs/screenshots/en-3.png" alt="Renova Settings screen" width="31%">
 <br>
 <sub>Interface screenshots with fictional sample data.</sub>
-<br>
-<sub>Illustrative interface preview with sample data. The app UI is available in Portuguese and English.</sub>
 </div>
 
 ## Why Renova?
