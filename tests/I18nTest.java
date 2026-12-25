@@ -68,11 +68,23 @@ public class I18nTest {
 
         // ---------- traducao de exibicao ----------
         eq("tr exato", I18n.tr("Ajustes"), "Settings");
+        eq("secao Aparencia EN", I18n.tr("Aparência"), "Appearance");
+        eq("secao Seguranca EN", I18n.tr("Segurança"), "Security");
+        eq("secao Automacao e lembretes EN",
+                I18n.tr("Automação e lembretes"),
+                "Automation and reminders");
+        eq("secao Seus dados EN", I18n.tr("Seus dados"), "Your data");
+        eq("secao Sobre o app EN", I18n.tr("Sobre o app"),
+                "About the app");
         eq("tr padrao dinamico",
                 I18n.tr("Excluir Cinema Casa?"), "Delete Cinema Casa?");
         eq("tr plural assinaturas",
                 I18n.tr("2 ativas · 1 pausadas · 0 canceladas"),
                 "2 active · 1 paused · 0 cancelled");
+        eq("desfazer restaurada EN",
+                I18n.tr("Cine Casa restaurada."),
+                "Cine Casa restored.");
+        eq("desfazer botao EN", I18n.tr("Desfazer"), "Undo");
         eq("tr sufixo ciclo", I18n.tr("R$ 29.90/mês"), "R$ 29.90/month");
         eq("tr categoria composta",
                 I18n.tr("Música · Cartão de crédito"),
@@ -110,7 +122,7 @@ public class I18nTest {
         check("widget EN detalhe", lines[1].contains("Charge tomorrow"));
         check("widget EN rodape", lines[2].startsWith("Total per month:"));
         String share = Sub.shareSummary(subs, Sub.epochDay(2027, 1, 9));
-        check("share EN titulo", share.startsWith("My Renova summary"));
+        check("share EN titulo", share.startsWith("My Kadra summary"));
         check("share EN proxima", share.contains("Next charge: Cinema Casa"));
         check("share EN sem portugues",
                 !share.contains("Total por") && !share.contains("Próxima"));
@@ -153,6 +165,26 @@ public class I18nTest {
                 I18n.tr("Nenhuma cobrança próxima por aqui. "
                         + "Cadastre uma assinatura para começar.")
                         .startsWith("No upcoming charges"));
+
+        check("resumo vazio EN",
+                I18n.tr("Nada para resumir ainda")
+                        .equals("Nothing to summarize yet"));
+        check("busca vazia acao EN",
+                I18n.tr("Limpar busca e filtros")
+                        .equals("Clear search and filters"));
+        check("sobre versao EN",
+                I18n.tr("Versão 1.19.0 · Feito por Bmsao")
+                        .equals("Version 1.19.0 · Made by Bmsao"));
+        check("sobre site EN",
+                I18n.tr("Site do Kadra").equals("Kadra website"));
+        check("horario EN consistente",
+                I18n.tr("Amanhã às 9h").equals("Tomorrow at 9 AM")
+                        && I18n.tr("No dia, às 9h")
+                                .equals("On the day, at 9 AM"));
+        check("plural pagamentos antigos EN",
+                I18n.tr("3 pagamentos antigos entram no total, mas "
+                        + "não têm lançamento detalhado para mostrar "
+                        + "por ano.").contains("older payments"));
 
         I18n.setEnglish(false);
         System.out.println("I18nTest: " + passed + " passaram, "

@@ -6,7 +6,7 @@ package com.bmsao.renova;
  */
 public final class Tour {
 
-    public static final int STEPS = 5;
+    public static final int STEPS = 6;
 
     private Tour() {}
 

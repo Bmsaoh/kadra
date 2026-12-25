@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bmsao.renova"
-    android:versionCode="34"
-    android:versionName="1.18.0">
+    android:versionCode="36"
+    android:versionName="1.19.0">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -16,7 +16,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Instalar a atualizacao baixada pelo proprio app. O Android
          so libera depois que a pessoa autoriza nas configuracoes,
-         e o Renova so pede isso ao tocar em "Baixar e atualizar". -->
+         e o Kadra so pede isso ao tocar em "Baixar e atualizar". -->
     <uses-permission
         android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -81,13 +81,13 @@
             android:exported="false"
             android:grantUriPermissions="true">
             <grant-uri-permission
-                android:path="/renova-update.apk" />
+                android:path="/kadra-update.apk" />
         </provider>
 
         <receiver
             android:name=".RenovaWidget"
             android:exported="true"
-            android:label="Renova">
+            android:label="Kadra">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -99,7 +99,7 @@
         <receiver
             android:name=".RenovaWidgetCompact"
             android:exported="true"
-            android:label="Renova compacto">
+            android:label="Kadra compacto">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

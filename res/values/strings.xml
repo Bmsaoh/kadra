@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Renova</string>
+    <string name="app_name">Kadra</string>
     <string name="widget_description">Próximas três cobranças e total por mês das suas assinaturas</string>
-    <string name="bank_listener_label">Renova — detectar cobranças</string>
+    <string name="bank_listener_label">Kadra — detectar cobranças</string>
     <string name="shortcut_new">Nova assinatura</string>
     <string name="shortcut_new_long">Cadastrar nova assinatura</string>
     <string name="shortcut_summary">Resumo</string>

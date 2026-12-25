@@ -28,6 +28,15 @@ public class CloudTest {
                 subsJson.equals(Cloud.unwrap(subsJson)));
         check("lixo rejeitado", Cloud.unwrap("{\"foo\":1}") == null);
         check("null rejeitado", Cloud.unwrap(null) == null);
+        check("arquivo novo kadra-backup",
+                "kadra-backup.json".equals(Cloud.FILE_NAME)
+                        && envelope.contains("\"app\":\"kadra\""));
+        String envelopeAntigo = "{\"app\":\"renova\","
+                + "\"cloudVersion\":1,\"updatedAt\":42,\"data\":"
+                + subsJson + "}";
+        List<Sub> antigo = Sub.fromJson(Cloud.unwrap(envelopeAntigo));
+        check("envelope antigo renova importa",
+                antigo != null && antigo.size() == 1);
 
         System.out.println(passed + " testes da nuvem passaram, "
                 + failed + " falharam");

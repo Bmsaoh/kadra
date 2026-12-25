@@ -20,6 +20,8 @@ public class Store {
     private static final String KEY_MONTHLY_SUMMARY = "monthly_summary";
     private static final String KEY_MONTHLY_SUMMARY_SHOWN =
             "monthly_summary_shown_month";
+    private static final String KEY_RESERVE_IN_BUDGET =
+            "reserve_in_budget";
 
     private final SharedPreferences prefs;
 
@@ -116,6 +118,15 @@ public class Store {
 
     public void setMonthlySummaryShownMonth(int monthIndex) {
         prefs.edit().putInt(KEY_MONTHLY_SUMMARY_SHOWN, monthIndex).apply();
+    }
+
+    /** Contar a reserva das cobrancas grandes no orcamento; desligado padrao. */
+    public boolean reserveInBudget() {
+        return prefs.getBoolean(KEY_RESERVE_IN_BUDGET, false);
+    }
+
+    public void setReserveInBudget(boolean enabled) {
+        prefs.edit().putBoolean(KEY_RESERVE_IN_BUDGET, enabled).apply();
     }
 
     public long nextId() {

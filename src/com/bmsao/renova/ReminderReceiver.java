@@ -394,7 +394,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                                 Reminders.ACTION_SNOOZE_3H,
                                 subId, found.nextChargeDay)).build())
                 .addAction(new Notification.Action.Builder(null,
-                        I18n.t("Amanhã às 9h", "Tomorrow at 9 a.m."),
+                        I18n.t("Amanhã às 9h", "Tomorrow at 9 AM"),
                         Reminders.actionIntent(ctx,
                                 Reminders.ACTION_SNOOZE_TOMORROW,
                                 subId, found.nextChargeDay)).build())

@@ -17,7 +17,7 @@ import java.io.FileNotFoundException;
  */
 public class UpdateProvider extends ContentProvider {
 
-    public static final String FILE_NAME = "renova-update.apk";
+    public static final String FILE_NAME = "kadra-update.apk";
     public static final String MIME =
             "application/vnd.android.package-archive";
 

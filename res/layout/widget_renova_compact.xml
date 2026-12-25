@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="RENOVA"
+        android:text="KADRA"
         android:textSize="10sp"
         android:textStyle="bold"
         android:letterSpacing="0.08"
@@ -55,7 +55,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="Renova"
+        android:text="Kadra"
         android:textSize="11sp"
         android:textStyle="bold"
         android:textColor="#34E6AA"

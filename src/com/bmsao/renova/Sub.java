@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Modelo e logica pura do Renova (sem Android), para poder testar tudo
+ * Modelo e logica pura do Kadra (sem Android), para poder testar tudo
  * na JVM: ciclos de cobranca, vencimentos, totais e backup em JSON.
  *
  * Datas sao guardadas como "dias desde 1970-01-01" (epoch day) para nao
@@ -615,6 +615,68 @@ public class Sub {
         return t;
     }
 
+    /** Meses de um ciclo grande (trimestral/semestral/anual); 0 nos demais. */
+    public static int reserveCycleMonths(int cycle) {
+        switch (cycle) {
+            case QUARTERLY: return 3;
+            case SEMIANNUAL: return 6;
+            case YEARLY: return 12;
+            default: return 0;
+        }
+    }
+
+    /**
+     * Reserva mensal desta assinatura: sua parte do valor vigente na
+     * proxima cobranca (reajuste programado ja conta, pois e esse o
+     * valor que vai sair) dividida pelos meses do ciclo. Zero para
+     * semanal/mensal e para quem nao esta ativa.
+     */
+    public double reserveMonthlyCents() {
+        int months = reserveCycleMonths(cycle);
+        if (months == 0 || status != ACTIVE) return 0;
+        return shareOf(priceOn(nextChargeDay)) / (double) months;
+    }
+
+    /** Assinaturas ativas que compoem a reserva, por vencimento. */
+    public static List<Sub> reserveSubs(List<Sub> subs) {
+        List<Sub> out = new ArrayList<>();
+        for (Sub s : subs) if (s.reserveMonthlyCents() > 0) out.add(s);
+        out.sort((a, b) -> {
+            int c = Long.compare(a.nextChargeDay, b.nextChargeDay);
+            return c != 0 ? c
+                    : a.name.compareToIgnoreCase(b.name);
+        });
+        return out;
+    }
+
+    /** Quanto guardar por mes para as cobrancas grandes, em centavos. */
+    public static double totalReserveMonthlyCents(List<Sub> subs) {
+        double t = 0;
+        for (Sub s : subs) t += s.reserveMonthlyCents();
+        return t;
+    }
+
+    /**
+     * Valor mensal comparado ao orcamento. O total mensal equivalente
+     * ja inclui a parte mensal dos planos grandes (anual/12 etc.), entao
+     * "contar a reserva no orcamento" nao soma a reserva de novo (seria
+     * contar duas vezes): com o interruptor ligado, a reserva passa a
+     * ser calculada pelo valor vigente na proxima cobranca (com
+     * reajuste programado) e exibida dentro do card do orcamento.
+     */
+    public static double budgetMonthlyCents(List<Sub> subs,
+            boolean includeReserve) {
+        double total = totalMonthlyCents(subs, ACTIVE);
+        if (!includeReserve) return total;
+        double currentPortion = 0;
+        for (Sub s : subs) {
+            int months = reserveCycleMonths(s.cycle);
+            if (months > 0 && s.status == ACTIVE)
+                currentPortion += s.monthlyCents();
+        }
+        return total - currentPortion + totalReserveMonthlyCents(subs);
+    }
+
     /** Soma das cobrancas ativas que vencem nos proximos N dias (inclui vencidas). */
     public static long dueWithinCents(List<Sub> subs, long today, int days) {
         long t = 0;
@@ -822,7 +884,7 @@ public class Sub {
         int active = 0;
         for (Sub s : subs) if (s.status == ACTIVE) active++;
         StringBuilder sb = new StringBuilder();
-        sb.append(en ? "My Renova summary\n" : "Meu resumo no Renova\n");
+        sb.append(en ? "My Kadra summary\n" : "Meu resumo no Kadra\n");
         sb.append(en ? "Total per month: " : "Total por mês: ")
                 .append(moneyRounded(monthly)).append("\n");
         sb.append(en ? "Total per year: " : "Total por ano: ")
@@ -938,6 +1000,39 @@ public class Sub {
                     .append("\r\n");
         }
         return sb.toString();
+    }
+
+    /**
+     * Pacote "exportar tudo": um unico .zip com o backup JSON (como ja
+     * e, para importar de volta) e os dois relatorios CSV no idioma
+     * atual. Notas continuam fora dos CSV. Retorna null se nao houver
+     * assinatura nenhuma ou se a montagem falhar.
+     */
+    public static byte[] exportAllZip(List<Sub> subs) {
+        if (subs == null || subs.isEmpty()) return null;
+        boolean en = I18n.isEnglish();
+        try {
+            java.io.ByteArrayOutputStream bytes =
+                    new java.io.ByteArrayOutputStream();
+            java.util.zip.ZipOutputStream zip =
+                    new java.util.zip.ZipOutputStream(bytes);
+            writeZipEntry(zip, "kadra-backup.json", toJson(subs));
+            writeZipEntry(zip, en ? "kadra-subscriptions.csv"
+                    : "kadra-assinaturas.csv", subscriptionsCsv(subs));
+            writeZipEntry(zip, en ? "kadra-payments.csv"
+                    : "kadra-pagamentos.csv", paymentsCsv(subs));
+            zip.close();
+            return bytes.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeZipEntry(java.util.zip.ZipOutputStream zip,
+            String name, String content) throws java.io.IOException {
+        zip.putNextEntry(new java.util.zip.ZipEntry(name));
+        zip.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        zip.closeEntry();
     }
 
     /** Quantos pagamentos detalhados o relatorio de pagamentos teria. */
@@ -1132,7 +1227,7 @@ public class Sub {
             return new String[]{I18n.t("Nenhuma assinatura ativa",
                     "No active subscriptions"),
                     I18n.t("Toque para cadastrar a primeira",
-                    "Tap to add your first one"), "Renova"};
+                    "Tap to add your first one"), "Kadra"};
         }
         long d = next.daysUntil(today);
         String title = next.name + " · " + money(next.shareOf(
@@ -1164,7 +1259,7 @@ public class Sub {
             return new String[]{
                     I18n.t("Sem assinaturas", "Nothing yet"), "",
                     I18n.t("Toque para cadastrar", "Tap to add one"),
-                    "Renova"};
+                    "Kadra"};
         }
         long d = next.daysUntil(today);
         String detail;
@@ -1194,7 +1289,7 @@ public class Sub {
 
     public static String toJson(List<Sub> subs) {
         StringBuilder sb = new StringBuilder();
-        sb.append("{\"app\":\"renova\",\"version\":1,\"subs\":[");
+        sb.append("{\"app\":\"kadra\",\"version\":1,\"subs\":[");
         for (int i = 0; i < subs.size(); i++) {
             Sub s = subs.get(i);
             if (i > 0) sb.append(',');

@@ -8,9 +8,9 @@ package com.bmsao.renova;
 public final class Update {
 
     public static final String LATEST_URL =
-            "https://api.github.com/repos/Bmsaoh/renova/releases/latest";
+            "https://api.github.com/repos/Bmsaoh/kadra/releases/latest";
     public static final String RELEASES_URL =
-            "https://github.com/Bmsaoh/renova/releases/latest";
+            "https://github.com/Bmsaoh/kadra/releases/latest";
     /** Teto do APK baixado pelo app: bem acima do tamanho real. */
     public static final long MAX_APK_BYTES = 20L * 1024 * 1024;
     /** Teto do texto de novidades mostrado na tela de atualizacao. */
@@ -69,8 +69,8 @@ public final class Update {
     public static String officialApkUrl(String tag) {
         String v = normalize(tag);
         if (v == null) return null;
-        return "https://github.com/Bmsaoh/renova/releases/download/v"
-                + v + "/Renova-v" + v + ".apk";
+        return "https://github.com/Bmsaoh/kadra/releases/download/v"
+                + v + "/Kadra-v" + v + ".apk";
     }
 
     /**
@@ -95,14 +95,14 @@ public final class Update {
     }
 
     /**
-     * Extrai o asset Renova-v<versao>.apk da resposta da API do
+     * Extrai o asset Kadra-v<versao>.apk da resposta da API do
      * GitHub. Retorna null se o asset nao existir, a URL nao for a
      * oficial exata ou o tamanho for invalido/grande demais.
      */
     public static Asset assetFor(String json, String tag) {
         String v = normalize(tag);
         if (json == null || v == null) return null;
-        String name = "\"Renova-v" + v + ".apk\"";
+        String name = "\"Kadra-v" + v + ".apk\"";
         // O nome pode aparecer antes no texto da release; tenta cada
         // ocorrencia ate achar o objeto do asset de verdade.
         for (int at = json.indexOf(name); at >= 0;

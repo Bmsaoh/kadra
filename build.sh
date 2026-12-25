@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compila o Renova sem Gradle: aapt2 + javac + d8 + zipalign + apksigner.
+# Compila o Kadra sem Gradle: aapt2 + javac + d8 + zipalign + apksigner.
 #
 # Pré-requisitos:
 #   - JDK 17 (JAVA_HOME apontando para ele, ou java/javac/keytool no PATH)
@@ -10,7 +10,7 @@
 #   JAVA_HOME, ANDROID_SDK_ROOT, ANDROID_HOME
 #   BUILD_TOOLS_VERSION (padrão: 34.0.0)
 #   ANDROID_PLATFORM    (padrão: android-34)
-#   OUT_APK             (padrão: ./Renova.apk)
+#   OUT_APK             (padrão: ./Kadra.apk)
 #   KEYSTORE            (padrão: ./build/debug.keystore — gerada se não existir)
 set -euo pipefail
 
@@ -18,7 +18,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$PROJECT_DIR/build"
 BUILD_TOOLS_VERSION="${BUILD_TOOLS_VERSION:-34.0.0}"
 ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-34}"
-OUT_APK="${OUT_APK:-$PROJECT_DIR/Renova.apk}"
+OUT_APK="${OUT_APK:-$PROJECT_DIR/Kadra.apk}"
 KEYSTORE="${KEYSTORE:-$PROJECT_DIR/.debug.keystore}"
 
 # --- localizar JDK ---

@@ -1,8 +1,63 @@
 # Changelog
 
-Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
+Todas as mudanças relevantes do Kadra (antes Renova), da mais recente
+para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [1.19.0] — 2026-12-25
+
+### Alterado
+
+- **O Renova agora é Kadra.** O nome mudou para não confundir com
+  outros apps que já se chamavam Renova. É o mesmo app: suas
+  assinaturas, histórico e backups continuam onde estavam, a
+  assinatura do APK é a mesma e a atualização instala por cima,
+  sem perder dados. O identificador interno do app foi mantido
+  justamente para isso — só o nome e o ícone mudaram.
+
+
+### Adicionado
+
+- Reserva para cobranças grandes no Resumo: quanto guardar por mês
+  para os planos trimestrais, semestrais e anuais não pesarem de
+  uma vez, com a lista do que compõe a reserva e um interruptor
+  para contar a reserva no orçamento.
+- Exportar tudo em Ajustes: um único arquivo .zip com o backup
+  (para importar de volta), o CSV de assinaturas e o CSV de
+  pagamentos. Bom para trocar de celular ou guardar tudo junto.
+
+### Melhorado
+
+- Reconhecimento de serviços na automação: mais serviços conhecidos
+  de streaming, música, nuvem, jogos e apps são identificados pelo
+  nome e pela categoria na cobrança detectada, sem afrouxar os
+  filtros que ignoram códigos, saldos e propagandas.
+- Tour inicial atualizado de 5 para 6 passos, cobrindo o app
+  atual: alerta de fim de teste grátis e de duplicada, widget e
+  resumo mensal, reajuste programado, divisão de assinatura,
+  pausar até uma data, relatório CSV, tema, idioma, biometria e
+  atualização pelo próprio app.
+- Site com perguntas frequentes sobre conta, internet, permissões,
+  Play Protect, atualizações e para onde vão os dados.
+- Ajustes reorganizados em grupos (Aparência, Segurança,
+  Automação e lembretes, Seus dados e Sobre o app), com entradas
+  mais compactas para achar cada opção com menos rolagem.
+- Espaçamento consistente entre as abas: Assinaturas e Resumo
+  ganharam o mesmo ritmo compacto dos Ajustes, com mais conteúdo
+  visível sem rolar e sem encolher fontes ou botões.
+- Desfazer ao excluir ou cancelar uma assinatura: depois da
+  confirmação, uma barra com "Desfazer" aparece por alguns
+  segundos e restaura a assinatura completa, com histórico.
+- Estados vazios cuidados: o Resumo sem assinaturas e a busca ou
+  filtro sem resultado explicam o que fazer e oferecem a ação
+  certa, em vez de mostrar zeros ou uma linha seca.
+- Tela Sobre de verdade, com logo, versão, licença MIT, resumo de
+  privacidade e links para o site e o código no GitHub.
+- Transição curta e discreta ao trocar de aba, na direção da
+  troca, respeitando a configuração de reduzir movimento.
+- Revisão de textos em português e inglês: horários, plurais e
+  descrições de privacidade consistentes nos dois idiomas.
 
 ## [1.18.0] — 2026-12-24
 

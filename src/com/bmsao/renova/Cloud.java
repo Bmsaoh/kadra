@@ -8,13 +8,13 @@ package com.bmsao.renova;
  */
 public final class Cloud {
 
-    public static final String FILE_NAME = "renova-backup.json";
+    public static final String FILE_NAME = "kadra-backup.json";
 
     private Cloud() {}
 
     /** Arquivo salvo na nuvem: dados + quando foram salvos. */
     public static String wrap(String subsJson, long updatedAtMillis) {
-        return "{\"app\":\"renova\",\"cloudVersion\":1,\"updatedAt\":"
+        return "{\"app\":\"kadra\",\"cloudVersion\":1,\"updatedAt\":"
                 + updatedAtMillis + ",\"data\":" + subsJson + "}";
     }
 

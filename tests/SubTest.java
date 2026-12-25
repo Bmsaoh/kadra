@@ -7,11 +7,11 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Testes da logica do Renova, rodando na JVM (sem emulador).
+ * Testes da logica do Kadra, rodando na JVM (sem emulador).
  * Simula o uso real: cadastrar, filtrar, buscar, ordenar, marcar como
  * paga, pausar/cancelar, totais, lembrete e backup exportar/importar.
- * Rodar: javac -d /tmp/renova-test src/com/bmsao/renova/Sub.java tests/SubTest.java
- *        java -cp /tmp/renova-test SubTest
+ * Rodar: javac -d /tmp/kadra-test src/com/bmsao/renova/Sub.java tests/SubTest.java
+ *        java -cp /tmp/kadra-test SubTest
  */
 public class SubTest {
     static int passed = 0, failed = 0;
@@ -699,10 +699,106 @@ public class SubTest {
                 "{\"app\":\"renova\",\"version\":1,\"subs\":[{"
                 + "\"id\":9,\"name\":\"Antiga\",\"priceCents\":1000,"
                 + "\"nextChargeDay\":20000}]}");
+        check("backup novo se identifica como kadra",
+                Sub.toJson(Arrays.asList(backupNovo))
+                        .contains("{\"app\":\"kadra\""));
         check("backup antigo importa sem campos novos",
                 backupAntigo != null && backupAntigo.size() == 1
                         && backupAntigo.get(0).splitPeople == 1
                         && !backupAntigo.get(0).hasScheduledPrice());
+
+        // ---------- reserva para cobrancas grandes ----------
+        Sub anual = make(401, "Plano Anual Ficticio", 24000, Sub.YEARLY,
+                2027, 1, 15, "Nuvem e apps", Sub.ACTIVE);
+        Sub trimestral = make(402, "Jogo Trimestral", 9000, Sub.QUARTERLY,
+                2027, 2, 10, "Jogos", Sub.ACTIVE);
+        Sub mensal = make(403, "Musica Mensal", 2000, Sub.MONTHLY,
+                2027, 1, 5, "Música", Sub.ACTIVE);
+        Sub anualPausado = make(404, "Anual Pausado", 12000, Sub.YEARLY,
+                2027, 3, 1, "Outros", Sub.PAUSED);
+        List<Sub> reservaSubs = Arrays.asList(
+                anual, trimestral, mensal, anualPausado);
+        check("reserva anual dividida por 12",
+                Math.abs(anual.reserveMonthlyCents() - 2000) < 0.01);
+        check("reserva trimestral dividida por 3",
+                Math.abs(trimestral.reserveMonthlyCents() - 3000) < 0.01);
+        check("reserva mensal e pausada fora",
+                mensal.reserveMonthlyCents() == 0
+                        && anualPausado.reserveMonthlyCents() == 0);
+        check("reserva total e composicao ordenada",
+                Math.abs(Sub.totalReserveMonthlyCents(reservaSubs) - 5000) < 0.01
+                        && Sub.reserveSubs(reservaSubs).size() == 2
+                        && Sub.reserveSubs(reservaSubs).get(0) == anual);
+        check("reserva vazia sem plano grande",
+                Sub.reserveSubs(Arrays.asList(mensal)).isEmpty()
+                        && Sub.totalReserveMonthlyCents(
+                                Arrays.asList(mensal)) == 0);
+        Sub anualDividido = make(405, "Anual Dividido", 24000, Sub.YEARLY,
+                2027, 1, 15, "Streaming", Sub.ACTIVE);
+        anualDividido.splitPeople = 2;
+        check("reserva usa sua parte",
+                Math.abs(anualDividido.reserveMonthlyCents() - 1000) < 0.01);
+        Sub anualReajuste = make(406, "Anual Reajuste", 24000, Sub.YEARLY,
+                2027, 6, 15, "Streaming", Sub.ACTIVE);
+        anualReajuste.scheduledPriceCents = 36000;
+        anualReajuste.scheduledPriceDay = Sub.epochDay(2027, 6, 1);
+        check("reserva pelo valor da proxima cobranca",
+                Math.abs(anualReajuste.reserveMonthlyCents() - 3000) < 0.01);
+        check("orcamento sem reserva igual ao total mensal",
+                Math.abs(Sub.budgetMonthlyCents(reservaSubs, false)
+                        - Sub.totalMonthlyCents(reservaSubs, Sub.ACTIVE)) < 0.01);
+        check("orcamento com reserva nao conta duas vezes",
+                Math.abs(Sub.budgetMonthlyCents(reservaSubs, true)
+                        - Sub.totalMonthlyCents(reservaSubs, Sub.ACTIVE)) < 0.01);
+        check("orcamento com reserva usa reajuste programado",
+                Math.abs(Sub.budgetMonthlyCents(
+                        Arrays.asList(anualReajuste), true) - 3000) < 0.01
+                        && Math.abs(Sub.budgetMonthlyCents(
+                                Arrays.asList(anualReajuste), false)
+                                - 2000) < 0.01);
+
+        // ---------- exportar tudo (.zip) ----------
+        check("exportar tudo vazio retorna null",
+                Sub.exportAllZip(new ArrayList<>()) == null
+                        && Sub.exportAllZip(null) == null);
+        Sub expA = make(407, "Cine Casa", 3000, Sub.MONTHLY,
+                2027, 1, 10, "Streaming", Sub.ACTIVE);
+        expA.notes = "nota ficticia so no backup";
+        expA.recordPayment(Sub.epochDay(2026, 12, 10), 3000);
+        byte[] zipBytes = Sub.exportAllZip(Arrays.asList(expA));
+        check("exportar tudo gera zip", zipBytes != null
+                && zipBytes.length > 100
+                && zipBytes[0] == 'P' && zipBytes[1] == 'K');
+        java.util.Map<String, String> entries = new java.util.HashMap<>();
+        try {
+            java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(zipBytes));
+            java.util.zip.ZipEntry entry;
+            while ((entry = zin.getNextEntry()) != null) {
+                entries.put(entry.getName(), new String(zin.readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8));
+            }
+            zin.close();
+        } catch (Exception e) {
+            check("exportar tudo zip legivel", false);
+        }
+        check("exportar tudo tem backup e dois csv",
+                entries.size() == 3
+                        && entries.containsKey("kadra-backup.json")
+                        && entries.containsKey("kadra-assinaturas.csv")
+                        && entries.containsKey("kadra-pagamentos.csv"));
+        check("exportar tudo backup importa de volta",
+                Sub.fromJson(entries.get("kadra-backup.json")) != null
+                        && Sub.fromJson(entries.get("kadra-backup.json"))
+                                .size() == 1);
+        check("exportar tudo csv sem notas, backup com notas",
+                !entries.get("kadra-assinaturas.csv")
+                        .contains("nota ficticia")
+                        && entries.get("kadra-backup.json")
+                        .contains("nota ficticia"));
+        check("exportar tudo csv pagamentos com lancamento",
+                entries.get("kadra-pagamentos.csv")
+                        .contains("Cine Casa;2026-12-10;30,00"));
 
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);

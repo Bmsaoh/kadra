@@ -53,7 +53,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Renova: gerenciamento de assinaturas.
+ * Kadra: gerenciamento de assinaturas.
  * Lista com busca/filtros/ordenacao, formulario completo, resumo com
  * graficos por categoria, lembretes de vencimento e backup em JSON.
  * Tudo fica no aparelho; internet so para o backup na nuvem
@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private static final int REQ_SHARE_IMAGE = 109;
     private static final int REQ_CSV_SUBS = 110;
     private static final int REQ_CSV_PAYMENTS = 111;
+    private static final int REQ_EXPORT_ALL = 112;
     private boolean entranceDone;
     private double lastMonthlyShown = -1;
     private Sub pendingDraft;
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
     private Store store;
     private List<Sub> subs = new ArrayList<>();
     private int tab = 0;              // 0 assinaturas, 1 resumo, 2 ajustes
+    private int lastShownTab = -1;    // p/ transicao de aba na direcao certa
     private int settingsPage = -1;
     private View dialogOrigin;   // card tocado, p/ o dialogo crescer dele    // -1 lista, 0..4 sub-telas
     private int statusFilter = -1;    // -1 todas
@@ -135,6 +137,8 @@ public class MainActivity extends Activity {
     private byte[] pendingShareImage;
     private String pendingCsv;
     private int pendingCsvCount;
+    private byte[] pendingExportAll;
+    private int pendingExportAllCount;
     // Atualizacao conhecida (release mais nova ja vista na checagem).
     private String knownUpdateTag;
     private String knownUpdateUrl;
@@ -147,6 +151,20 @@ public class MainActivity extends Activity {
     private volatile java.net.HttpURLConnection updateConnection;
     private long summaryCalendarSelectedDay = -1;
     private LinearLayout listContainer;
+    // Desfazer excluir/cancelar: a acao ja foi persistida; a barra so
+    // oferece reverter por alguns segundos. Fechar o app nao perde nem
+    // duplica nada: sem tocar em Desfazer, vale o estado ja salvo.
+    private Sub undoSub;
+    private int undoIndex = -1;
+    private int undoPrevStatus = -1;
+    private long undoPrevPausedUntil = -1;
+    private boolean undoIsDelete;
+    private String undoMessage;
+    private long undoExpiryMs;
+    private View undoBarView;
+    private final android.os.Handler undoHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable undoExpireRunnable;
 
     // ------------------------------------------------------------ ciclo de vida
 
@@ -198,7 +216,7 @@ public class MainActivity extends Activity {
             if (canInstallUpdates()) {
                 startUpdateDownload();
             } else {
-                toast("Sem a permissão de instalar, o Renova não "
+                toast("Sem a permissão de instalar, o Kadra não "
                         + "consegue atualizar pelo app. Você pode "
                         + "baixar pelo navegador em Ajustes → "
                         + "Atualizações.");
@@ -622,7 +640,7 @@ public class MainActivity extends Activity {
                 ? roundedStroke(Color.WHITE, 14, BORDER)
                 : rounded(Color.WHITE, 14));
         mark.setClipToOutline(true);
-        mark.setContentDescription(I18n.tr("Logo do Renova"));
+        mark.setContentDescription(I18n.tr("Logo do Kadra"));
         android.widget.ImageView logo =
                 new android.widget.ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher_foreground);
@@ -661,10 +679,11 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout card() {
-        LinearLayout c = column(20);
+        LinearLayout c = column(0);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         c.setBackground(roundedStroke(SURFACE, 20, BORDER));
         LinearLayout.LayoutParams lp = matchWrap();
-        lp.setMargins(0, 0, 0, dp(12));
+        lp.setMargins(0, 0, 0, dp(8));
         c.setLayoutParams(lp);
         return c;
     }
@@ -767,8 +786,8 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
-        LinearLayout header = column(20);
-        header.setPadding(dp(20), dp(20), dp(20), dp(8));
+        LinearLayout header = column(0);
+        header.setPadding(dp(16), dp(20), dp(16), dp(8));
 
         LinearLayout tabs = row();
         String[] tabNames = {"Assinaturas", "Resumo", "Ajustes"};
@@ -787,8 +806,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        LinearLayout content = column(20);
-        content.setPadding(dp(20), dp(8), dp(20), dp(20));
+        LinearLayout content = column(0);
+        content.setPadding(dp(16), dp(8), dp(16), dp(16));
         scroll.addView(content);
         root.addView(scroll);
 
@@ -796,9 +815,11 @@ public class MainActivity extends Activity {
         else if (tab == 1) buildSummaryTab(content);
         else buildSettingsTab(content);
 
-        LinearLayout footer = column(20);
+        View undoBar = buildUndoBar();
+        if (undoBar != null) root.addView(undoBar);
+        LinearLayout footer = column(0);
         if (tab == 0) {
-            footer.setPadding(dp(20), dp(8), dp(20), dp(20));
+            footer.setPadding(dp(16), dp(8), dp(16), dp(16));
             Button add = button("+  Adicionar assinatura", ACCENT, Color.WHITE);
             add.setTextSize(16);
             add.setLayoutParams(matchWrap());
@@ -808,6 +829,9 @@ public class MainActivity extends Activity {
         }
 
         setContentView(root);
+        boolean tabChanged = lastShownTab >= 0 && lastShownTab != tab;
+        int tabDirection = tab > lastShownTab ? 1 : -1;
+        lastShownTab = tab;
         if (!entranceDone) {
             entranceDone = true;
             animateIn(header, 0);
@@ -817,11 +841,37 @@ public class MainActivity extends Activity {
             footer.animate().alpha(1f).translationY(0f)
                     .setStartDelay(160).setDuration(400)
                     .setInterpolator(EASE_OUT).start();
-        } else if (!reducedMotion()) {
+        } else if (tabChanged && !reducedMotion()) {
+            // Transicao curta de aba: desliza na direcao da troca e
+            // aparece, sem atrasar o toque (conteudo ja esta montado).
+            // Atualizacoes na mesma aba nao animam, p/ nao piscar.
             content.setAlpha(0f);
-            content.animate().alpha(1f).setDuration(160)
-                    .setInterpolator(EASE_OUT).start();
+            content.setTranslationX(dp(24) * tabDirection);
+            content.animate().alpha(1f).translationX(0f)
+                    .setDuration(220).setInterpolator(EASE_OUT).start();
         }
+    }
+
+    /**
+     * Estado vazio cuidado, no mesmo padrao da tela inicial vazia:
+     * logo discreta, titulo, texto util e uma acao clara.
+     */
+    private LinearLayout emptyStateCard(String title, String body,
+                                        String actionLabel, Runnable action) {
+        LinearLayout empty = card();
+        empty.addView(brandMark());
+        gap(empty, 12);
+        empty.addView(text(title, 18, TEXT, true));
+        gap(empty, 6);
+        empty.addView(text(body, 14, MUTED, false));
+        if (actionLabel != null && action != null) {
+            gap(empty, 14);
+            Button btn = button(actionLabel, ACCENT, Color.WHITE);
+            btn.setLayoutParams(matchWrap());
+            btn.setOnClickListener(v -> action.run());
+            empty.addView(btn);
+        }
+        return empty;
     }
 
     private void buildListTab(LinearLayout content) {
@@ -848,10 +898,11 @@ public class MainActivity extends Activity {
         Sub next = Sub.nextDue(subs, today);
         if (next != null) {
             long d = next.daysUntil(today);
-            LinearLayout nextCard = column(20);
+            LinearLayout nextCard = column(0);
+            nextCard.setPadding(dp(16), dp(14), dp(16), dp(14));
             nextCard.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
             LinearLayout.LayoutParams nlp = matchWrap();
-            nlp.setMargins(0, 0, 0, dp(12));
+            nlp.setMargins(0, 0, 0, dp(8));
             nextCard.setLayoutParams(nlp);
             TextView nl = text("PRÓXIMA COBRANÇA", 12, MINT, true);
             nl.setLetterSpacing(0.08f);
@@ -894,7 +945,7 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s) {}
         });
         content.addView(search);
-        gap(content, 10);
+        gap(content, 8);
 
         List<TextView> chips = new ArrayList<>();
         String[] filters = {"Todas", "Ativas", "Pausadas", "Canceladas"};
@@ -912,7 +963,7 @@ public class MainActivity extends Activity {
         });
         chips.add(sortChip);
         content.addView(chipRow(chips));
-        gap(content, 14);
+        gap(content, 10);
 
         listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
@@ -953,9 +1004,18 @@ public class MainActivity extends Activity {
             return;
         }
         if (visible.isEmpty()) {
-            LinearLayout empty = card();
-            empty.addView(text("Nada encontrado com esse filtro.", 15, MUTED, false));
-            listContainer.addView(empty);
+            boolean searching = !query.trim().isEmpty();
+            listContainer.addView(emptyStateCard(
+                    "Nada encontrado",
+                    searching
+                            ? "Nenhuma assinatura combina com a busca "
+                                    + "e o filtro atuais. Confira o nome "
+                                    + "digitado ou limpe para ver todas."
+                            : "Nenhuma assinatura neste filtro por "
+                                    + "enquanto. Limpe o filtro para ver "
+                                    + "todas as assinaturas.",
+                    "Limpar busca e filtros",
+                    () -> { query = ""; statusFilter = -1; showMain(); }));
             return;
         }
         for (Sub s : visible) listContainer.addView(subCard(s, today));
@@ -995,7 +1055,7 @@ public class MainActivity extends Activity {
         top.addView(priceBox);
         c.addView(top);
 
-        gap(c, 10);
+        gap(c, 8);
         long d = s.daysUntil(today);
         String dueText;
         int dueColor;
@@ -1024,7 +1084,7 @@ public class MainActivity extends Activity {
         }
 
         if (s.status == Sub.ACTIVE) {
-            gap(c, 10);
+            gap(c, 8);
             LinearLayout actions = row();
             Button paid = button("Marcar como paga", SURFACE2, MINT);
             paid.setOnClickListener(v -> markPaid(s));
@@ -1363,8 +1423,12 @@ public class MainActivity extends Activity {
             summary.addView(text(s.paymentsWithoutDetail()
                     + (s.paymentsWithoutDetail() == 1
                             ? " pagamento antigo entra" : " pagamentos antigos entram")
-                    + " no total, mas não tem lançamento detalhado "
-                    + "para mostrar por ano.", 13, MUTED, false));
+                    + (s.paymentsWithoutDetail() == 1
+                            ? " no total, mas não tem lançamento "
+                                    + "detalhado para mostrar por ano."
+                            : " no total, mas não têm lançamento "
+                                    + "detalhado para mostrar por ano."),
+                    13, MUTED, false));
         }
         content.addView(summary);
 
@@ -1724,10 +1788,14 @@ public class MainActivity extends Activity {
                         toast(s.name + " reativada.");
                         break;
                     case "Cancelar assinatura":
+                        undoPrevStatus = s.status;
+                        undoPrevPausedUntil = s.pausedUntilDay;
                         s.status = Sub.CANCELLED;
                         s.pausedUntilDay = -1;
-                        persist(); showMain();
-                        toast(s.name + " cancelada. Ela sai dos totais.");
+                        persist();
+                        offerUndo(s, false,
+                                s.name + " cancelada. Ela sai dos totais.");
+                        showMain();
                         break;
                     case "Duplicar": {
                         Sub copy = s.copy();
@@ -1762,7 +1830,7 @@ public class MainActivity extends Activity {
         shell.addView(text("Pausar " + s.name, 20, TEXT, true));
         gap(shell, 8);
         shell.addView(text("Pausada, ela sai dos totais e dos "
-                + "lembretes. Com data de retorno, o Renova pergunta "
+                + "lembretes. Com data de retorno, o Kadra pergunta "
                 + "na data se você quer reativar — nunca reativa "
                 + "sozinho.", 15, MUTED, false));
         gap(shell, 18);
@@ -1823,15 +1891,84 @@ public class MainActivity extends Activity {
         Button delete = button("Excluir", RED, Color.WHITE);
         delete.setOnClickListener(v -> {
             dismissAnimated(holder[0]);
+            undoIndex = subs.indexOf(s);
             subs.remove(s);
             persist();
-            toast(s.name + " excluída.");
+            offerUndo(s, true, s.name + " excluída.");
             showMain();
         });
         actions.addView(delete, weight(1));
         shell.addView(actions);
         holder[0] = styledDialog(shell);
         holder[0].show();
+    }
+
+    /** Oferece desfazer por 7 segundos apos excluir/cancelar. */
+    private void offerUndo(Sub s, boolean isDelete, String message) {
+        undoSub = s;
+        undoIsDelete = isDelete;
+        undoMessage = message;
+        undoExpiryMs = System.currentTimeMillis() + 7000;
+        if (undoExpireRunnable != null)
+            undoHandler.removeCallbacks(undoExpireRunnable);
+        undoExpireRunnable = () -> {
+            clearUndo();
+            if (undoBarView != null && undoBarView.getParent() != null)
+                ((ViewGroup) undoBarView.getParent()).removeView(undoBarView);
+            undoBarView = null;
+        };
+        undoHandler.postDelayed(undoExpireRunnable, 7000);
+    }
+
+    private void clearUndo() {
+        undoSub = null;
+        undoMessage = null;
+        undoIndex = -1;
+        undoPrevStatus = -1;
+        undoPrevPausedUntil = -1;
+    }
+
+    private View buildUndoBar() {
+        if (undoSub == null
+                || System.currentTimeMillis() > undoExpiryMs) {
+            clearUndo();
+            return null;
+        }
+        LinearLayout bar = row();
+        bar.setPadding(dp(16), dp(8), dp(8), dp(8));
+        bar.setBackground(roundedStroke(SURFACE2, 16, BORDER));
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(dp(16), dp(4), dp(16), dp(8));
+        bar.setLayoutParams(lp);
+        bar.addView(text(undoMessage, 15, TEXT, false), weight(1));
+        Button undo = button("Desfazer", SURFACE2, MINT);
+        undo.setMinHeight(dp(48));
+        undo.setOnClickListener(v -> performUndo());
+        bar.addView(undo);
+        undoBarView = bar;
+        return bar;
+    }
+
+    private void performUndo() {
+        if (undoSub == null) return;
+        Sub s = undoSub;
+        if (undoExpireRunnable != null)
+            undoHandler.removeCallbacks(undoExpireRunnable);
+        if (undoIsDelete) {
+            if (!subs.contains(s)) {
+                int at = undoIndex < 0 ? subs.size()
+                        : Math.min(undoIndex, subs.size());
+                subs.add(at, s);
+            }
+        } else {
+            s.status = undoPrevStatus >= 0 ? undoPrevStatus : Sub.ACTIVE;
+            s.pausedUntilDay = undoPrevPausedUntil;
+        }
+        clearUndo();
+        undoBarView = null;
+        persist();
+        toast(s.name + " restaurada.");
+        showMain();
     }
 
     // ------------------------------------------------------------ formulario
@@ -2377,7 +2514,7 @@ public class MainActivity extends Activity {
     /** Aviso antes de ativar a leitura de notificacoes bancarias. */
     private void showBankNotificationExplanation(boolean simulated) {
         permissionDialog("Ler notificações do banco?",
-                "Com a sua permissão, o Renova lê só notificações "
+                "Com a sua permissão, o Kadra lê só notificações "
                         + "de apps de banco conhecidos e da Google "
                         + "Play para detectar cobranças e sugerir a "
                         + "confirmação.",
@@ -2410,7 +2547,7 @@ public class MainActivity extends Activity {
     /** Aviso antes do pedido de notificacoes de lembrete. */
     private void showReminderExplanation(boolean simulated) {
         permissionDialog("Avisar dos vencimentos?",
-                "Com a permissão de notificações, o Renova avisa "
+                "Com a permissão de notificações, o Kadra avisa "
                         + "às 9h quando uma assinatura está para "
                         + "vencer, com botões para marcar como paga "
                         + "ou adiar.",
@@ -2441,7 +2578,7 @@ public class MainActivity extends Activity {
             Runnable openSettings) {
         permissionDialog("Permitir instalar a atualização",
                 "Para atualizar pelo app, o Android precisa da sua "
-                        + "permissão para o Renova instalar apps. "
+                        + "permissão para o Kadra instalar apps. "
                         + "Ative \"Permitir desta fonte\" e volte: "
                         + "o download continua sozinho.",
                 new String[]{
@@ -2474,6 +2611,17 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ resumo
 
     private void buildSummaryTab(LinearLayout content) {
+        if (subs.isEmpty()) {
+            content.addView(emptyStateCard(
+                    "Nada para resumir ainda",
+                    "Quando você adicionar assinaturas, o Resumo mostra "
+                            + "totais por mês e por ano, orçamento, "
+                            + "gráfico de pagamentos e as próximas "
+                            + "cobranças.",
+                    "Adicionar assinatura",
+                    () -> { tab = 0; showForm(null, null, null); }));
+            return;
+        }
         long today = Sub.today();
         double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
         double cancelledMonthly = Sub.totalMonthlyCents(subs, Sub.CANCELLED);
@@ -2497,25 +2645,28 @@ public class MainActivity extends Activity {
             statRow.setGravity(Gravity.TOP);
             for (int cIdx = 0; cIdx < 2; cIdx++) {
                 int i = r * 2 + cIdx;
-                LinearLayout box = column(18);
+                LinearLayout box = column(14);
                 box.setBackground(roundedStroke(SURFACE, 20, BORDER));
-                TextView sl = text(stats[i][0].toUpperCase(java.util.Locale.ROOT),
+                TextView sl = text(I18n.tr(stats[i][0])
+                        .toUpperCase(java.util.Locale.ROOT),
                         11, MUTED, true);
                 sl.setLetterSpacing(0.06f);
                 box.addView(sl);
                 gap(box, 6);
                 box.addView(text(stats[i][1], 24, statColors[i], true));
                 LinearLayout.LayoutParams blp = weight(1);
-                blp.setMargins(cIdx == 0 ? 0 : dp(6), 0, cIdx == 0 ? dp(6) : 0, dp(12));
+                blp.setMargins(cIdx == 0 ? 0 : dp(4), 0, cIdx == 0 ? dp(4) : 0, dp(8));
                 statRow.addView(box, blp);
             }
             content.addView(statRow);
         }
         content.addView(text(active + " ativas · " + paused + " pausadas · "
                 + cancelled + " canceladas", 14, MUTED, false));
-        gap(content, 14);
+        gap(content, 10);
 
         content.addView(summaryBudgetCard(monthly));
+        LinearLayout reserveCard = summaryReserveCard(today);
+        if (reserveCard != null) content.addView(reserveCard);
         content.addView(summaryChartCard(today));
         content.addView(summaryForecastCard(today));
         content.addView(summaryCalendarCard(today));
@@ -2525,10 +2676,11 @@ public class MainActivity extends Activity {
         if (paymentCard != null) content.addView(paymentCard);
 
         if (cancelledMonthly > 0) {
-            LinearLayout eco = column(20);
+            LinearLayout eco = column(0);
+            eco.setPadding(dp(16), dp(14), dp(16), dp(14));
             eco.setBackground(roundedStroke(MINT_BG, 20, MINT_BORDER));
             LinearLayout.LayoutParams elp = matchWrap();
-            elp.setMargins(0, 0, 0, dp(12));
+            elp.setMargins(0, 0, 0, dp(8));
             eco.setLayoutParams(elp);
             eco.addView(text("Você economiza", 14, MUTED, false));
             eco.addView(text(Sub.moneyRounded(cancelledMonthly) + "/mês",
@@ -2641,6 +2793,12 @@ public class MainActivity extends Activity {
     private LinearLayout summaryBudgetCard(double monthly) {
         LinearLayout card = card();
         long budget = store.budgetCents();
+        // Com o interruptor da reserva ligado, o valor comparado usa a
+        // reserva pelo preco vigente na proxima cobranca (sem somar a
+        // reserva duas vezes: o total mensal ja inclui anual/12 etc.).
+        boolean includeReserve = store.reserveInBudget();
+        double budgetMonthly = Sub.budgetMonthlyCents(subs, includeReserve);
+        double reserve = Sub.totalReserveMonthlyCents(subs);
         LinearLayout head = row();
         head.addView(text("Orçamento mensal", 18, TEXT, true), weight(1));
         if (budget > 0) {
@@ -2669,18 +2827,18 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout values = row();
-        values.addView(text(Sub.moneyRounded(monthly), 27, TEXT, true),
+        values.addView(text(Sub.moneyRounded(budgetMonthly), 27, TEXT, true),
                 weight(1));
         TextView limit = text("de " + Sub.money(budget), 15, MUTED, false);
         limit.setGravity(Gravity.END);
         values.addView(limit);
         card.addView(values);
         gap(card, 10);
-        int status = Sub.budgetStatus(monthly, budget);
+        int status = Sub.budgetStatus(budgetMonthly, budget);
         int color = status == 3 ? RED : status == 2 ? AMBER : MINT;
-        card.addView(horizontalBar(monthly / budget, color));
+        card.addView(horizontalBar(budgetMonthly / budget, color));
         gap(card, 8);
-        long diff = Math.abs(Math.round(monthly) - budget);
+        long diff = Math.abs(Math.round(budgetMonthly) - budget);
         String message;
         if (status == 3) {
             message = "Acima do limite por " + Sub.money(diff) + ".";
@@ -2692,6 +2850,79 @@ public class MainActivity extends Activity {
             message = "Dentro do orçamento: faltam " + Sub.money(diff) + ".";
         }
         card.addView(text(message, 14, color, true));
+        if (includeReserve && reserve > 0) {
+            gap(card, 6);
+            card.addView(text("Inclui a reserva de "
+                    + Sub.moneyRounded(reserve)
+                    + "/mês para as cobranças grandes.",
+                    13, MUTED, false));
+        }
+        return card;
+    }
+
+    /**
+     * Reserva para cobrancas trimestrais/semestrais/anuais: quanto
+     * guardar por mes para elas nao pesarem de uma vez. Sem plano
+     * grande ativo, o card nao aparece.
+     */
+    private LinearLayout summaryReserveCard(long today) {
+        List<Sub> reserveSubs = Sub.reserveSubs(subs);
+        if (reserveSubs.isEmpty()) return null;
+        double reserve = Sub.totalReserveMonthlyCents(subs);
+        LinearLayout card = card();
+        card.addView(text("Reserva para cobranças grandes", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Guarde esse valor todo mês para as cobranças "
+                + "trimestrais, semestrais e anuais não pesarem de "
+                + "uma vez.", 14, MUTED, false));
+        gap(card, 12);
+        card.addView(text(Sub.moneyRounded(reserve) + "/mês",
+                28, MINT, true));
+        gap(card, 12);
+        for (Sub s : reserveSubs) {
+            LinearLayout line = row();
+            line.setPadding(0, dp(6), 0, dp(6));
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.addView(text(s.name, 15, TEXT, true));
+            String detail = Sub.money(s.priceOn(s.nextChargeDay))
+                    + " · " + Sub.dateLabel(s.nextChargeDay);
+            if (s.splitPeople > 1)
+                detail += " · sua parte "
+                        + Sub.money(s.shareOf(s.priceOn(s.nextChargeDay)));
+            left.addView(text(detail, 13, MUTED, false));
+            line.addView(left, weight(1));
+            TextView amount = text(
+                    Sub.moneyRounded(s.reserveMonthlyCents()) + "/mês",
+                    15, TEXT, true);
+            amount.setGravity(Gravity.END);
+            line.addView(amount);
+            final Sub target = s;
+            line.setClickable(true);
+            line.setContentDescription(I18n.tr("Abrir " + target.name));
+            pressable(line);
+            line.setOnClickListener(v -> {
+                dialogOrigin = v;
+                showDetail(target);
+            });
+            card.addView(line);
+        }
+        gap(card, 10);
+        CheckBox reserveBox = new CheckBox(this);
+        reserveBox.setText(I18n.tr("Contar a reserva no orçamento"));
+        styleCheckBox(reserveBox);
+        reserveBox.setTextSize(15);
+        reserveBox.setMinHeight(dp(52));
+        reserveBox.setChecked(store.reserveInBudget());
+        reserveBox.setOnCheckedChangeListener((v, checked) -> {
+            store.setReserveInBudget(checked);
+            showMain();
+        });
+        card.addView(reserveBox);
+        card.addView(text("O total mensal já inclui a parte mensal dos "
+                + "planos grandes. Ligando, o orçamento mostra essa "
+                + "reserva separada, pelo valor da próxima cobrança.",
+                13, MUTED, false));
         return card;
     }
 
@@ -2701,7 +2932,7 @@ public class MainActivity extends Activity {
         shell.addView(text(budget > 0 ? "Editar orçamento mensal"
                 : "Definir orçamento mensal", 20, TEXT, true));
         gap(shell, 6);
-        shell.addView(text("O Renova compara o limite com o valor mensal "
+        shell.addView(text("O Kadra compara o limite com o valor mensal "
                 + "equivalente das assinaturas ativas e avisa no Resumo "
                 + "quando estiver perto ou acima.", 14, MUTED, false));
         shell.addView(label("Limite por mês (R$)"));
@@ -3149,6 +3380,7 @@ public class MainActivity extends Activity {
                 case 5: content.addView(cloudCard()); break;
                 case 6: content.addView(backupFileCard()); break;
                 case 11: content.addView(csvCard()); break;
+                case 13: content.addView(exportAllCard()); break;
                 case 12: content.addView(remindersCard()); break;
                 case 7: content.addView(tourCard()); break;
                 case 8: content.addView(updateCard()); break;
@@ -3156,32 +3388,47 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        content.addView(settingsSection("Aparência", true));
         content.addView(settingsEntry(0, "Tema",
                 "Claro, escuro ou do sistema", themeLabel()));
         content.addView(settingsEntry(1, "Idioma",
                 "Português, English ou do sistema", languageLabel()));
-        content.addView(settingsEntry(2, "Compartilhar resumo",
-                "Texto ou imagem com os totais"));
+        content.addView(settingsSection("Segurança", false));
         content.addView(settingsEntry(3, "Biometria",
                 "Pedir digital ao abrir o app",
                 store.biometricLock() ? "Ligado" : "Desligado"));
+        content.addView(settingsSection("Automação e lembretes", false));
         content.addView(settingsEntry(4, "Automação",
                 "Notificações do banco e extrato"));
+        content.addView(settingsEntry(12, "Lembretes",
+                "Resumo mensal e avisos",
+                store.monthlySummaryEnabled() ? "Ligado" : "Desligado"));
+        content.addView(settingsSection("Seus dados", false));
         content.addView(settingsEntry(5, "Backup na nuvem",
                 "Arquivo no Drive, OneDrive ou Dropbox"));
         content.addView(settingsEntry(6, "Backup em arquivo",
                 "Exportar e importar"));
-        content.addView(settingsEntry(12, "Lembretes",
-                "Resumo mensal e avisos",
-                store.monthlySummaryEnabled() ? "Ligado" : "Desligado"));
+        content.addView(settingsEntry(13, "Exportar tudo",
+                "Backup e CSVs num arquivo só"));
         content.addView(settingsEntry(11, "Relatório CSV",
                 "Assinaturas e pagamentos em planilha"));
-        content.addView(settingsEntry(7, "Tour inicial",
-                "Rever a apresentação"));
+        content.addView(settingsEntry(2, "Compartilhar resumo",
+                "Texto ou imagem com os totais"));
+        content.addView(settingsSection("Sobre o app", false));
         content.addView(settingsEntry(8, "Atualizações",
                 "Verificar novas versões"));
+        content.addView(settingsEntry(7, "Tour inicial",
+                "Rever a apresentação"));
         content.addView(settingsEntry(9, "Sobre",
-                "Renova v1.18.0 · Bmsao"));
+                "Kadra v1.19.0 · Bmsao"));
+    }
+
+// Titulo discreto de grupo nos Ajustes; nao e clicavel.
+    private TextView settingsSection(String title, boolean first) {
+        TextView t = text(title, 13, MUTED, true);
+        t.setPadding(dp(4), dp(first ? 2 : 16), dp(4), dp(8));
+        if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
+        return t;
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -3192,10 +3439,17 @@ public class MainActivity extends Activity {
     private LinearLayout settingsEntry(int page, String title,
                                        String subtitle, String value) {
         LinearLayout card = card();
+        // Entrada de Ajustes mais compacta que um card comum: a lista
+        // inteira cabe com menos rolagem, sem perder o alvo de toque.
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setMinimumHeight(dp(56));
+        LinearLayout.LayoutParams clp =
+                (LinearLayout.LayoutParams) card.getLayoutParams();
+        if (clp != null) clp.setMargins(0, 0, 0, dp(8));
         LinearLayout line = row();
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
-        left.addView(text(title, 17, TEXT, true));
+        left.addView(text(title, 16, TEXT, true));
         gap(left, 3);
         left.addView(text(subtitle, 13, MUTED, false));
         line.addView(left, weight(1));
@@ -3220,7 +3474,7 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         card.addView(text("Lembretes", 18, TEXT, true));
         gap(card, 6);
-        card.addView(text("No dia 1º de cada mês, às 9h, o Renova "
+        card.addView(text("No dia 1º de cada mês, às 9h, o Kadra "
                 + "pode avisar quanto você pagou em assinaturas no "
                 + "mês anterior e como isso compara com o mês "
                 + "retrasado.", 14, MUTED, false));
@@ -3253,7 +3507,7 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         card.addView(text("Tema", 18, TEXT, true));
         gap(card, 6);
-        card.addView(text("Escolha como o Renova aparece. "
+        card.addView(text("Escolha como o Kadra aparece. "
                 + "\"Do sistema\" acompanha o tema claro ou escuro "
                 + "do Android.", 14, MUTED, false));
         gap(card, 16);
@@ -3295,7 +3549,7 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         card.addView(text("Idioma", 18, TEXT, true));
         gap(card, 6);
-        card.addView(text("Escolha o idioma do Renova. "
+        card.addView(text("Escolha o idioma do Kadra. "
                 + "\"Do sistema\" acompanha o idioma do Android: "
                 + "português quando o aparelho está em português, "
                 + "inglês nos demais idiomas.", 14, MUTED, false));
@@ -3358,7 +3612,7 @@ public class MainActivity extends Activity {
     private void shareSummaryText() {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, I18n.tr("Meu resumo no Renova"));
+        send.putExtra(Intent.EXTRA_SUBJECT, I18n.tr("Meu resumo no Kadra"));
         send.putExtra(Intent.EXTRA_TEXT,
                 Sub.shareSummary(subs, Sub.today()));
         try {
@@ -3391,7 +3645,7 @@ public class MainActivity extends Activity {
                         startActivity(Intent.createChooser(send,
                                 I18n.tr("Compartilhar resumo")));
                     } catch (Exception e) {
-                        toast("Imagem salva em Pictures/Renova.");
+                        toast("Imagem salva em Pictures/Kadra.");
                     }
                 } else {
                     // Android 8/9: sem MediaStore livre, a pessoa
@@ -3402,7 +3656,7 @@ public class MainActivity extends Activity {
                     create.addCategory(Intent.CATEGORY_OPENABLE);
                     create.setType("image/png");
                     create.putExtra(Intent.EXTRA_TITLE,
-                            "renova-resumo.png");
+                            "kadra-resumo.png");
                     try {
                         startActivityForResult(create, REQ_SHARE_IMAGE);
                     } catch (Exception e) {
@@ -3419,10 +3673,10 @@ public class MainActivity extends Activity {
     private Uri saveShareImageToGallery(byte[] png) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME,
-                "renova-resumo-" + System.currentTimeMillis() + ".png");
+                "kadra-resumo-" + System.currentTimeMillis() + ".png");
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
         values.put(MediaStore.Images.Media.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + "/Renova");
+                Environment.DIRECTORY_PICTURES + "/Kadra");
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri uri = getContentResolver().insert(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
@@ -3484,7 +3738,7 @@ public class MainActivity extends Activity {
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setColor(TEXT);
             paint.setTextSize(54);
-            canvas.drawText(I18n.tr("Meu resumo no Renova"), 196, 138, paint);
+            canvas.drawText(I18n.tr("Meu resumo no Kadra"), 196, 138, paint);
 
             double monthly = Sub.totalMonthlyCents(subs, Sub.ACTIVE);
             int active = 0;
@@ -3590,7 +3844,7 @@ public class MainActivity extends Activity {
             paint.setColor(MUTED);
             paint.setTypeface(Typeface.DEFAULT);
             paint.setTextSize(34);
-            canvas.drawText(I18n.tr("Feito com o Renova"), 72, h - 72, paint);
+            canvas.drawText(I18n.tr("Feito com o Kadra"), 72, h - 72, paint);
             java.io.ByteArrayOutputStream out =
                     new java.io.ByteArrayOutputStream();
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
@@ -3624,10 +3878,10 @@ public class MainActivity extends Activity {
         gap(card, 6);
         boolean enabled = store.biometricLock();
         card.addView(text(enabled
-                ? "Bloqueio ligado: o Renova pede sua digital, rosto "
+                ? "Bloqueio ligado: o Kadra pede sua digital, rosto "
                         + "ou a senha do aparelho ao abrir."
                 : "Peça sua digital, rosto ou a senha do aparelho "
-                        + "ao abrir o Renova. Fica desligado até "
+                        + "ao abrir o Kadra. Fica desligado até "
                         + "você ligar.", 14, MUTED, false));
         gap(card, 14);
         Button toggle = button(enabled
@@ -3653,7 +3907,7 @@ public class MainActivity extends Activity {
                     store.setBiometricLock(enable);
                     toast(enable
                             ? "Bloqueio ligado. Ele vale na próxima "
-                                    + "abertura do Renova."
+                                    + "abertura do Kadra."
                             : "Bloqueio desligado.");
                     tab = 2;
                     settingsPage = 3;
@@ -3675,7 +3929,7 @@ public class MainActivity extends Activity {
         markRow.addView(brandMark());
         root.addView(markRow);
         gap(root, 24);
-        TextView title = text("Renova bloqueado", 28, TEXT, true);
+        TextView title = text("Kadra bloqueado", 28, TEXT, true);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
         gap(root, 10);
@@ -3683,7 +3937,7 @@ public class MainActivity extends Activity {
                 ? "Confirme com sua digital, rosto ou a senha "
                         + "do aparelho para entrar."
                 : "O bloqueio de tela deste aparelho foi removido. "
-                        + "Você pode entrar e o bloqueio do Renova "
+                        + "Você pode entrar e o bloqueio do Kadra "
                         + "será desligado.",
                 16, MUTED, false);
         body.setGravity(Gravity.CENTER);
@@ -3711,7 +3965,7 @@ public class MainActivity extends Activity {
 
     private void promptUnlock() {
         if (!deviceSecure()) return;
-        authenticate("Desbloquear o Renova",
+        authenticate("Desbloquear o Kadra",
                 "Confirme com biometria ou a senha do aparelho",
                 () -> {
                     unlocked = true;
@@ -3854,17 +4108,17 @@ public class MainActivity extends Activity {
         card.addView(text("Atualizações", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Versão instalada: " + appVersion()
-                + ". O Renova consulta a release mais recente no "
+                + ". O Kadra consulta a release mais recente no "
                 + "GitHub e avisa se houver uma nova. É a única "
                 + "coisa que usa internet, e nenhum dado seu é "
                 + "enviado.", 14, MUTED, false));
         gap(card, 8);
         card.addView(text("Quando houver versão nova, dá para "
-                + "baixar e atualizar direto pelo app: o Renova "
+                + "baixar e atualizar direto pelo app: o Kadra "
                 + "baixa o APK oficial da release e o Android pede "
                 + "a sua confirmação para instalar por cima, "
                 + "mantendo seus dados. Na primeira vez o Android "
-                + "pede para permitir que o Renova instale apps; "
+                + "pede para permitir que o Kadra instale apps; "
                 + "ele só pede isso quando você toca em atualizar. "
                 + "Se o arquivo não tiver a assinatura oficial, o "
                 + "próprio Android recusa a instalação.",
@@ -3940,7 +4194,7 @@ public class MainActivity extends Activity {
                 conn.setReadTimeout(8000);
                 conn.setRequestProperty("Accept",
                         "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "Renova");
+                conn.setRequestProperty("User-Agent", "Kadra");
                 if (conn.getResponseCode() == 200) {
                     java.io.InputStream in = conn.getInputStream();
                     java.io.ByteArrayOutputStream out =
@@ -4004,7 +4258,7 @@ public class MainActivity extends Activity {
         LinearLayout shell = dialogShell();
         shell.addView(text("Nova versão disponível", 20, TEXT, true));
         gap(shell, 8);
-        shell.addView(text("O Renova " + tag + " já saiu (você está "
+        shell.addView(text("O Kadra " + tag + " já saiu (você está "
                 + "na " + appVersion() + ")."
                 + (asset != null
                         ? " Baixar e atualizar leva "
@@ -4140,7 +4394,7 @@ public class MainActivity extends Activity {
         LinearLayout shell = dialogShell();
         shell.addView(text("Baixando atualização", 20, TEXT, true));
         gap(shell, 8);
-        TextView status = text("Renova " + knownUpdateTag + " · "
+        TextView status = text("Kadra " + knownUpdateTag + " · "
                 + sizeLabel(expectedSize), 15, MUTED, false);
         shell.addView(status);
         gap(shell, 14);
@@ -4181,7 +4435,7 @@ public class MainActivity extends Activity {
                 updateConnection = conn;
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(15000);
-                conn.setRequestProperty("User-Agent", "Renova");
+                conn.setRequestProperty("User-Agent", "Kadra");
                 conn.setRequestProperty("Accept",
                         "application/vnd.android.package-archive");
                 int code = conn.getResponseCode();
@@ -4214,7 +4468,7 @@ public class MainActivity extends Activity {
                             final long t = total;
                             runOnUiThread(() -> {
                                 if (p >= 0) bar.setProgress(p);
-                                status.setText(I18n.tr("Renova " + knownUpdateTag
+                                status.setText(I18n.tr("Kadra " + knownUpdateTag
                                         + " · " + sizeLabel(d) + " de "
                                         + sizeLabel(t)
                                         + (p >= 0 ? " (" + p + "%)" : "")));
@@ -4304,13 +4558,46 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.18.0", 18, TEXT, true));
-        gap(card, 6);
-        card.addView(text("Gerenciamento de assinaturas sem internet, "
-                + "sem conta e sem servidor. Seus dados ficam no "
-                + "aparelho, a menos que você ative um backup.\n\n"
-                + "Feito por Bmsao. Licença MIT.", 14, MUTED, false));
+        LinearLayout head = row();
+        head.addView(brandMark());
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(14), 0, 0, 0);
+        titles.addView(text("Kadra", 22, TEXT, true));
+        titles.addView(text("Versão 1.19.0 · Feito por Bmsao",
+                14, MUTED, false));
+        head.addView(titles, weight(1));
+        card.addView(head);
+        gap(card, 14);
+        card.addView(text("Gerenciamento de assinaturas sem conta e "
+                + "sem servidor. Seus dados ficam no aparelho, a "
+                + "menos que você ative um backup.", 14, MUTED, false));
+        gap(card, 10);
+        card.addView(text("Código aberto, licença MIT. A única coisa "
+                + "que usa internet é verificar se há versão nova; "
+                + "nenhum dado seu é enviado.", 14, MUTED, false));
+        gap(card, 16);
+        Button site = button("Site do Kadra", SURFACE2, TEXT);
+        site.setLayoutParams(matchWrap());
+        site.setOnClickListener(v ->
+                openBrowser("https://bmsaoh.github.io/kadra/"));
+        card.addView(site);
+        gap(card, 10);
+        Button github = button("Código no GitHub", SURFACE2, TEXT);
+        github.setLayoutParams(matchWrap());
+        github.setOnClickListener(v ->
+                openBrowser("https://github.com/Bmsaoh/kadra"));
+        card.addView(github);
         return card;
+    }
+
+    private void openBrowser(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse(url)));
+        } catch (Exception e) {
+            toast("Não consegui abrir o navegador.");
+        }
     }
 
     private LinearLayout backupFileCard() {
@@ -4328,7 +4615,7 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/json");
-            intent.putExtra(Intent.EXTRA_TITLE, "renova-backup.json");
+            intent.putExtra(Intent.EXTRA_TITLE, "kadra-backup.json");
             startActivityForResult(intent, REQ_EXPORT);
         });
         backupRow.addView(export, weight(1));
@@ -4388,10 +4675,10 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("text/csv");
         intent.putExtra(Intent.EXTRA_TITLE, I18n.isEnglish()
-                ? (payments ? "renova-payments.csv"
-                        : "renova-subscriptions.csv")
-                : (payments ? "renova-pagamentos.csv"
-                        : "renova-assinaturas.csv"));
+                ? (payments ? "kadra-payments.csv"
+                        : "kadra-subscriptions.csv")
+                : (payments ? "kadra-pagamentos.csv"
+                        : "kadra-assinaturas.csv"));
         try {
             startActivityForResult(intent,
                     payments ? REQ_CSV_PAYMENTS : REQ_CSV_SUBS);
@@ -4401,12 +4688,60 @@ public class MainActivity extends Activity {
         }
     }
 
+    private LinearLayout exportAllCard() {
+        LinearLayout card = card();
+        card.addView(text("Exportar tudo", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Um único arquivo .zip com o backup "
+                + "(para importar de volta), o CSV de assinaturas e o "
+                + "CSV de pagamentos. Bom para trocar de celular ou "
+                + "guardar tudo junto. Suas notas só vão no backup, "
+                + "nunca nos CSVs.", 14, MUTED, false));
+        gap(card, 14);
+        Button exportBtn = button("Exportar tudo (.zip)", ACCENT, Color.WHITE);
+        exportBtn.setLayoutParams(matchWrap());
+        exportBtn.setOnClickListener(v -> exportAll());
+        card.addView(exportBtn);
+        return card;
+    }
+
+    private void exportAll() {
+        if (subs.isEmpty()) {
+            toast("Ainda não há assinaturas para exportar.");
+            return;
+        }
+        // Montar o zip fora da thread principal.
+        List<Sub> snapshot = new ArrayList<>(subs);
+        new Thread(() -> {
+            byte[] zip = Sub.exportAllZip(snapshot);
+            runOnUiThread(() -> {
+                if (zip == null) {
+                    toast("Não consegui montar o arquivo de exportação.");
+                    return;
+                }
+                pendingExportAll = zip;
+                pendingExportAllCount = snapshot.size();
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/zip");
+                intent.putExtra(Intent.EXTRA_TITLE, "kadra-export.zip");
+                try {
+                    startActivityForResult(intent, REQ_EXPORT_ALL);
+                } catch (Exception e) {
+                    pendingExportAll = null;
+                    pendingExportAllCount = 0;
+                    toast("Não consegui abrir o seletor de arquivos.");
+                }
+            });
+        }).start();
+    }
+
     private LinearLayout tourCard() {
         LinearLayout tour = card();
         tour.addView(text("Tour inicial", 18, TEXT, true));
         gap(tour, 6);
         tour.addView(text("Reveja o passo a passo rápido de como o "
-                + "Renova funciona.", 14, MUTED, false));
+                + "Kadra funciona.", 14, MUTED, false));
         gap(tour, 12);
         Button tourBtn = button("Ver o tour", SURFACE2, TEXT);
         tourBtn.setOnClickListener(v -> showTour(0, 1));
@@ -4430,21 +4765,25 @@ public class MainActivity extends Activity {
                     "Veja o total por mês e por ano, a próxima cobrança "
                             + "e se você está dentro do orçamento mensal."},
             {"Adicione em segundos",
-                    "Escolha uma sugestão ou cadastre do zero. Depois, "
-                            + "monte o histórico de pagamentos de cada "
-                            + "assinatura."},
+                    "Escolha uma sugestão ou cadastre do zero. O Kadra "
+                            + "avisa antes de o teste grátis acabar e se "
+                            + "algo parecer duplicado."},
             {"Nunca perca um vencimento",
-                    "Receba lembretes e veja as cobranças no calendário. "
-                            + "Ao marcar como paga, a próxima data avança "
-                            + "sem perder o dia certo."},
+                    "Lembretes, calendário e widget mostram o que vence. "
+                            + "No dia 1º, um resumo conta quanto saiu no "
+                            + "mês anterior."},
             {"Veja para onde o dinheiro vai",
-                    "Acompanhe o gráfico dos últimos 12 meses, a previsão "
-                            + "de 30, 60 e 90 dias e as assinaturas "
-                            + "mais caras."},
+                    "Gráfico de 12 meses e previsão de 30, 60 e 90 dias. "
+                            + "Vai subir de preço? Cadastre o reajuste "
+                            + "programado e seja avisado antes."},
+            {"Do seu jeito",
+                    "Divida o valor com outras pessoas, pause até uma "
+                            + "data e exporte em CSV para planilha. Tema, "
+                            + "idioma e biometria ficam em Ajustes."},
             {"Automação gratuita e privada",
-                    "Detecte cobranças sem conectar a conta do banco e "
-                            + "guarde um backup na sua nuvem para "
-                            + "recuperar em outro aparelho."}};
+                    "Detecte cobranças sem conectar a conta do banco, "
+                            + "guarde um backup na sua nuvem e atualize "
+                            + "pelo próprio app."}};
 
     /** Primeira abertura: pergunta antes de mostrar qualquer tour. */
     private void maybeAskTour() {
@@ -4464,7 +4803,7 @@ public class MainActivity extends Activity {
         shell.addView(title);
         gap(shell, 8);
         TextView body = text("Quer fazer um tour rápido, de menos de "
-                + "um minuto, para conhecer o Renova?", 15, MUTED, false);
+                + "um minuto, para conhecer o Kadra?", 15, MUTED, false);
         body.setGravity(Gravity.CENTER);
         shell.addView(body);
         gap(shell, 22);
@@ -4635,7 +4974,7 @@ public class MainActivity extends Activity {
         auto.addView(text(enabled
                 ? "Leitura de notificações: ativada. Cobranças "
                         + "detectadas aparecem na tela inicial para você confirmar."
-                : "Ative a leitura de notificações e o Renova "
+                : "Ative a leitura de notificações e o Kadra "
                         + "detecta as cobranças sozinho, sem conectar conta "
                         + "nenhuma. Só apps de banco e a Google Play são lidos; "
                         + "nada sai do aparelho.",
@@ -4667,7 +5006,7 @@ public class MainActivity extends Activity {
         row2.addView(stmtBtn, weight(1));
         auto.addView(row2);
         gap(auto, 8);
-        auto.addView(text("O extrato é analisado no aparelho: o Renova "
+        auto.addView(text("O extrato é analisado no aparelho: o Kadra "
                 + "encontra cobranças recorrentes e sugere o cadastro.",
                 13, MUTED, false));
         return auto;
@@ -4814,7 +5153,7 @@ public class MainActivity extends Activity {
             c.addView(text("Próxima cobrança estimada: "
                     + Sub.dateLabel(s.nextChargeDay), 14, MINT, true));
             gap(c, 10);
-            Button add = button("Adicionar ao Renova", ACCENT, Color.WHITE);
+            Button add = button("Adicionar ao Kadra", ACCENT, Color.WHITE);
             add.setLayoutParams(matchWrap());
             add.setOnClickListener(v -> {
                 Sub created = new Sub();
@@ -4885,11 +5224,10 @@ public class MainActivity extends Activity {
         card.addView(text("Backup na nuvem", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Escolha um local na sua nuvem uma vez e o "
-                + "Renova mantém o arquivo de backup atualizado lá. "
+                + "Kadra mantém o arquivo de backup atualizado lá. "
                 + "Se desinstalar ou trocar de aparelho, é só apontar "
-                + "para o mesmo arquivo e restaurar. Sem login no app "
-                + "e sem permissão de internet: quem guarda o arquivo "
-                + "é o seu app de nuvem.",
+                + "para o mesmo arquivo e restaurar. Sem login no "
+                + "app: quem guarda o arquivo é o seu app de nuvem.",
                 14, MUTED, false));
         gap(card, 12);
         gap(card, 14);
@@ -4898,10 +5236,10 @@ public class MainActivity extends Activity {
         String safUri = cloudPref("saf_uri");
         card.addView(text(safUri == null
                 ? "Escolha um local no Google Drive, OneDrive ou Dropbox "
-                        + "pelo seletor do Android e o Renova mantém o "
+                        + "pelo seletor do Android e o Kadra mantém o "
                         + "arquivo de backup atualizado lá. Funciona já, "
                         + "sem configurar login."
-                : "Arquivo escolhido. O Renova mantém o backup "
+                : "Arquivo escolhido. O Kadra mantém o backup "
                         + "atualizado nesse local. Último envio: "
                         + cloudDate(safLastSync()) + ".",
                 14, MUTED, false));
@@ -5102,6 +5440,35 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (requestCode == REQ_EXPORT_ALL) {
+            byte[] zip = pendingExportAll;
+            int count = pendingExportAllCount;
+            pendingExportAll = null;
+            pendingExportAllCount = 0;
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null || zip == null) {
+                toast("Exportação cancelada.");
+                return;
+            }
+            Uri target = data.getData();
+            new Thread(() -> {
+                boolean ok;
+                try (OutputStream out = getContentResolver()
+                        .openOutputStream(target)) {
+                    if (out == null) throw new Exception("sem destino");
+                    out.write(zip);
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                }
+                boolean done = ok;
+                runOnUiThread(() -> toast(done
+                        ? "Tudo exportado: backup e CSVs de " + count
+                                + " assinatura(s)."
+                        : "Não consegui salvar o arquivo de exportação."));
+            }).start();
+            return;
+        }
         if (requestCode == REQ_CSV_SUBS
                 || requestCode == REQ_CSV_PAYMENTS) {
             String csv = pendingCsv;
@@ -5203,7 +5570,7 @@ public class MainActivity extends Activity {
                         ? null : parseCloudBackup(content);
                 runOnUiThread(() -> {
                     if (remote == null) {
-                        toast("Esse arquivo não é um backup do Renova.");
+                        toast("Esse arquivo não é um backup do Kadra.");
                         return;
                     }
                     cloudPut("saf_uri", uri.toString());
@@ -5230,7 +5597,7 @@ public class MainActivity extends Activity {
                 List<Sub> imported = json == null ? null : Sub.fromJson(json);
                 runOnUiThread(() -> {
                     if (imported == null) {
-                        toast("Esse arquivo não é um backup do Renova.");
+                        toast("Esse arquivo não é um backup do Kadra.");
                         return;
                     }
                     LinearLayout shell = dialogShell();

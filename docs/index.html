@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Renova — suas assinaturas sob controle</title>
+<title>Kadra — suas assinaturas sob controle</title>
 <meta name="description" content="Gerenciador de assinaturas para Android, sem conta e sem servidor. Totais, lembretes, widget, detecção automática gratuita de cobranças e backup em arquivo na sua nuvem.">
-<meta property="og:title" content="Renova — suas assinaturas sob controle">
+<meta property="og:title" content="Kadra — suas assinaturas sob controle">
 <meta property="og:description" content="Gerenciador de assinaturas para Android, sem conta e sem servidor.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="screenshots/pt-1.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23ffffff'/%3E%3Cpath d='M14 36V12h11a8 8 0 0 1 3 15.4L36 36h-7l-7-8h-1v8z' fill='%238B5CF6'/%3E%3Cpath d='M21 18v4h4a2 2 0 0 0 0-4z' fill='%2334E6AA'/%3E%3C/svg%3E">
+<meta property="og:image" content="https://bmsaoh.github.io/kadra/screenshots/pt-1.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23ffffff'/%3E%3Cpath d='M13 11h8v13h-8z' fill='%237C3AED'/%3E%3Cpath d='M13 24h8v13h-8z' fill='%234C1D95'/%3E%3Cpath d='M21 23 33 11h7L27 24z' fill='%238B5CF6'/%3E%3Cpath d='M24 24l16 13h-8L21 27z' fill='%235B21B6'/%3E%3Cpath d='M13 18l8 6-8 6z' fill='%2334E6AA'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#0B0E14; --surface:#151A24; --surface2:#1B2230; --text:#F2F5FA;
@@ -23,7 +23,7 @@ body{margin:0;background:var(--bg);color:var(--text);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   line-height:1.55;-webkit-font-smoothing:antialiased}
 a{color:var(--mint)}
-a:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:3px;border-radius:6px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--mint);outline-offset:3px;border-radius:6px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 header{position:sticky;top:0;z-index:10;background:rgba(11,14,20,.92);
   backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
@@ -76,6 +76,19 @@ section .sub{color:var(--muted);margin:0 0 26px;max-width:720px}
 .warn{border-left:4px solid var(--mint);background:var(--surface);border-radius:0 var(--radius) var(--radius) 0;
   padding:16px 20px;margin-top:16px;color:var(--muted)}
 .warn strong{color:var(--text)}
+.faq{display:grid;gap:12px}
+.faq details{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+.faq details:hover{border-color:var(--accent)}
+.faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;
+  justify-content:space-between;gap:12px;padding:16px 20px;min-height:48px;font-weight:700}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--mint);font-size:1.35rem;font-weight:800;line-height:1;flex:none}
+.faq details[open] summary::after{content:"–"}
+.faq .faq-a{padding:0 20px 18px;color:var(--muted)}
+.faq .faq-a p{margin:0}
+.faq .faq-a ul{margin:0;padding-left:20px}
+.faq .faq-a li{margin:6px 0}
+.faq .faq-a strong{color:var(--text)}
 .cta{text-align:center;padding:56px 0}
 .cta h2{margin-bottom:12px}
 .cta p{color:var(--muted);margin:0 auto 24px;max-width:620px}
@@ -111,6 +124,8 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   .card h3{font-size:.95rem}
   .card p{font-size:.86rem;line-height:1.45}
   .panel{padding:18px}
+  .faq summary{padding:14px 16px}
+  .faq .faq-a{padding:0 16px 16px}
   .steps{gap:10px}
   .step{padding:16px}
   .cta{padding:36px 0 44px}
@@ -121,16 +136,16 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
 <body>
 <header>
   <div class="wrap bar">
-    <a class="logo" href="#" aria-label="Renova">
-      <svg viewBox="0 0 48 48" role="img" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#ffffff"/><path d="M14 36V12h11a8 8 0 0 1 3 15.4L36 36h-7l-7-8h-1v8z" fill="#8B5CF6"/><path d="M21 18v4h4a2 2 0 0 0 0-4z" fill="#34E6AA"/></svg>
-      Renova
+    <a class="logo" href="#" aria-label="Kadra">
+      <svg viewBox="0 0 48 48" role="img" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#ffffff"/><path d="M13 11h8v13H13z" fill="#7C3AED"/><path d="M13 24h8v13h-8z" fill="#4C1D95"/><path d="M21 23 33 11h7L27 24z" fill="#8B5CF6"/><path d="M24 24l16 13h-8L21 27z" fill="#5B21B6"/><path d="M13 18l8 6-8 6z" fill="#34E6AA"/><path d="M13 13l6 4-6 4z" fill="#ffffff"/></svg>
+      Kadra
     </a>
     <nav>
       <div class="lang" role="group" aria-label="Idioma / Language">
         <button type="button" id="lang-pt" aria-pressed="true">PT</button>
         <button type="button" id="lang-en" aria-pressed="false">EN</button>
       </div>
-      <a class="btn header-download" href="https://github.com/Bmsaoh/renova/releases/latest" data-i18n="download">Baixar APK</a>
+      <a class="btn header-download" href="https://github.com/Bmsaoh/kadra/releases/latest" data-i18n="download">Baixar APK</a>
     </nav>
   </div>
 </header>
@@ -140,27 +155,27 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     <h1 data-i18n-html="heroTitle">Suas assinaturas sob controle, <span class="hl">sem conectar conta bancária</span></h1>
     <p class="lead" data-i18n="heroLead">Gerenciador de assinaturas para Android, sem conta e sem servidor: saiba quanto você paga por mês, quando cada cobrança vence e seja avisado antes.</p>
     <div class="actions">
-      <a class="btn" href="https://github.com/Bmsaoh/renova/releases/latest" data-i18n="downloadApk">Baixar APK para Android</a>
-      <a class="btn ghost" href="https://github.com/Bmsaoh/renova" data-i18n="viewCode">Ver código-fonte</a>
+      <a class="btn" href="https://github.com/Bmsaoh/kadra/releases/latest" data-i18n="downloadApk">Baixar APK para Android</a>
+      <a class="btn ghost" href="https://github.com/Bmsaoh/kadra" data-i18n="viewCode">Ver código-fonte</a>
     </div>
-    <p class="note" data-i18n="heroNote">Android 8.0 ou superior · APK leve, cerca de 173 KB · Código aberto (MIT)</p>
+    <p class="note" data-i18n="heroNote">Android 8.0 ou superior · APK leve, cerca de 185 KB · Código aberto (MIT) · Antes chamado Renova</p>
   </div>
 
   <div class="wrap">
     <div class="shots">
-      <figure><img id="shot1" src="screenshots/pt-1.png" alt="Tela Assinaturas do Renova" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot1">Assinaturas e próxima cobrança</figcaption></figure>
-      <figure><img id="shot2" src="screenshots/pt-2.png" alt="Tela Resumo do Renova" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot2">Resumo, orçamento e previsão</figcaption></figure>
-      <figure><img id="shot3" src="screenshots/pt-3.png" alt="Tela Ajustes do Renova" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot3">Ajustes, automação e backup</figcaption></figure>
+      <figure><img id="shot1" src="screenshots/pt-1.png" alt="Tela Assinaturas do Kadra" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot1">Assinaturas e próxima cobrança</figcaption></figure>
+      <figure><img id="shot2" src="screenshots/pt-2.png" alt="Tela Resumo do Kadra" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot2">Resumo, orçamento e reserva</figcaption></figure>
+      <figure><img id="shot3" src="screenshots/pt-3.png" alt="Tela Ajustes do Kadra" width="1080" height="2280" loading="lazy"><figcaption data-i18n="shot3">Ajustes, automação e backup</figcaption></figure>
     </div>
     <p class="caption" data-i18n="shotsCaption">Capturas da interface com dados fictícios de exemplo.</p>
   </div>
 
   <section class="wrap" aria-labelledby="features-title">
-    <h2 id="features-title" data-i18n="featuresTitle">O que o Renova faz</h2>
+    <h2 id="features-title" data-i18n="featuresTitle">O que o Kadra faz</h2>
     <p class="sub" data-i18n="featuresSub">Tudo no aparelho, sem login e sem mensalidade para usar o app.</p>
     <div class="cards">
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#34E6AA" stroke-width="2.4" stroke-linecap="round"><path d="M4 20V12M10 20V6M16 20v-9M22 20H2"/></svg></div>
-        <h3 data-i18n="f1t">Totais e previsão</h3><p data-i18n="f1p">Total por mês e por ano, orçamento com alerta, previsão de 30/60/90 dias e calendário de vencimentos.</p></div>
+        <h3 data-i18n="f1t">Totais e previsão</h3><p data-i18n="f1p">Total por mês e por ano, orçamento com alerta, reserva mensal para cobranças trimestrais, semestrais e anuais, previsão de 30/60/90 dias e calendário de vencimentos.</p></div>
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
         <h3 data-i18n="f2t">Lembretes e widget</h3><p data-i18n="f2p">Aviso às 9h antes do vencimento, alerta de fim de teste grátis e de reajuste programado, resumo mensal no dia 1º e widgets com as próximas cobranças.</p></div>
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#34E6AA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg></div>
@@ -172,17 +187,17 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18M3.5 9h17M3.5 15h17"/></svg></div>
         <h3 data-i18n="f6t">Tema e idioma</h3><p data-i18n="f6p">Tema claro, escuro ou do sistema e app inteiro em português e inglês.</p></div>
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#34E6AA" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/></svg></div>
-        <h3 data-i18n="f7t">Relatório CSV</h3><p data-i18n="f7p">Exporte assinaturas e pagamentos em CSV para planilha, divida o valor com outras pessoas e pause até uma data de retorno.</p></div>
+        <h3 data-i18n="f7t">Relatório CSV</h3><p data-i18n="f7p">Exporte assinaturas e pagamentos em CSV para planilha, ou tudo de uma vez num .zip com backup e CSVs. Divida o valor com outras pessoas e pause até uma data de retorno.</p></div>
       <div class="card"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg></div>
-        <h3 data-i18n="f8t">Atualização pelo app</h3><p data-i18n="f8p">O Renova avisa quando sai versão nova, mostra as novidades e baixa e instala direto por ele, mantendo seus dados.</p></div>
+        <h3 data-i18n="f8t">Atualização pelo app</h3><p data-i18n="f8p">O Kadra avisa quando sai versão nova, mostra as novidades e baixa e instala direto por ele, mantendo seus dados.</p></div>
     </div>
   </section>
 
   <section class="wrap" aria-labelledby="privacy-title">
     <h2 id="privacy-title" data-i18n="privacyTitle">Privacidade de verdade</h2>
-    <p class="sub" data-i18n="privacySub">Apps de assinatura costumam pedir login no banco e guardar seus dados num servidor. O Renova faz o caminho inverso.</p>
+    <p class="sub" data-i18n="privacySub">Apps de assinatura costumam pedir login no banco e guardar seus dados num servidor. O Kadra faz o caminho inverso.</p>
     <div class="panel"><ul>
-      <li data-i18n-html="p1"><strong>Dados no aparelho.</strong> Suas assinaturas, extrato importado e cobranças detectadas ficam no celular; não há conta nem servidor do Renova.</li>
+      <li data-i18n-html="p1"><strong>Dados no aparelho.</strong> Suas assinaturas, extrato importado e cobranças detectadas ficam no celular; não há conta nem servidor do Kadra.</li>
       <li data-i18n-html="p2"><strong>Internet só para atualizar.</strong> A rede é usada apenas pelo verificador de novas versões no GitHub, que pode ser desligado em Ajustes.</li>
       <li data-i18n-html="p3"><strong>Notificações opcionais.</strong> A leitura de notificações bancárias só acontece com a sua autorização, restrita a apps de banco conhecidos, e o app explica cada permissão sensível antes de pedir.</li>
       <li data-i18n-html="p4"><strong>Código aberto.</strong> Qualquer pessoa pode conferir o código-fonte e compilar o próprio APK.</li>
@@ -193,17 +208,67 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     <h2 id="install-title" data-i18n="installTitle">Como instalar</h2>
     <p class="sub" data-i18n="installSub">Sem loja, sem conta, em menos de um minuto.</p>
     <div class="steps">
-      <div class="step"><div class="num">1</div><h3 data-i18n="s1t">Baixe o APK</h3><p data-i18n="s1p">Na página da release mais recente no GitHub, baixe o arquivo Renova mais novo.</p></div>
+      <div class="step"><div class="num">1</div><h3 data-i18n="s1t">Baixe o APK</h3><p data-i18n="s1p">Na página da release mais recente no GitHub, baixe o arquivo Kadra mais novo.</p></div>
       <div class="step"><div class="num">2</div><h3 data-i18n="s2t">Abra e permita</h3><p data-i18n="s2p">Abra o arquivo e permita a instalação de apps desconhecidos, se o Android pedir.</p></div>
       <div class="step"><div class="num">3</div><h3 data-i18n="s3t">Pronto</h3><p data-i18n="s3p">Não precisa criar conta nem conectar nada. Nas próximas versões, o próprio app avisa e atualiza.</p></div>
     </div>
-    <div class="warn" data-i18n-html="playProtect"><strong>Sobre o Play Protect:</strong> ele pode avisar ou tentar bloquear a instalação porque trata o acesso a notificações como permissão sensível em apps fora da Play Store. Isso não significa que o Renova seja vírus — o código é aberto e o APK oficial vem das releases do GitHub, sempre com a mesma assinatura. Confira a origem e use “instalar mesmo assim” quando oferecido.</div>
+    <div class="warn" data-i18n-html="playProtect"><strong>Sobre o Play Protect:</strong> ele pode avisar ou tentar bloquear a instalação porque trata o acesso a notificações como permissão sensível em apps fora da Play Store. Isso não significa que o Kadra seja vírus — o código é aberto e o APK oficial vem das releases do GitHub, sempre com a mesma assinatura. Confira a origem e use “instalar mesmo assim” quando oferecido.</div>
+  </section>
+
+  <section class="wrap" aria-labelledby="faq-title">
+    <h2 id="faq-title" data-i18n="faqTitle">Perguntas frequentes</h2>
+    <p class="sub" data-i18n="faqSub">Respostas diretas sobre conta, privacidade, permissões e instalação.</p>
+    <div class="faq">
+      <details>
+        <summary><span data-i18n="faq0q">O Kadra é o antigo Renova?</span></summary>
+        <div class="faq-a" data-i18n-html="faq0a"><p>Sim. O app mudou de nome para não confundir com outros apps que já se chamavam Renova, mas é o mesmo app de sempre: suas assinaturas, histórico e backups continuam, a assinatura do APK é a mesma e a atualização instala por cima, sem perder dados. O identificador interno foi mantido justamente para isso.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq1q">Preciso criar uma conta?</span></summary>
+        <div class="faq-a" data-i18n-html="faq1a"><p>Não. Não há cadastro nem login: você abre o app e cadastra suas assinaturas. O backup opcional é um arquivo na sua nuvem, escolhido por você, sem login dentro do Kadra.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq2q">Funciona sem internet?</span></summary>
+        <div class="faq-a" data-i18n-html="faq2a"><p>Sim. Assinaturas, lembretes, widget, histórico, relatórios e importação de extrato funcionam offline. A internet só é usada para checar se há versão nova — verificação que pode ser desligada em Ajustes — e para baixar a atualização, se você aceitar.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq3q">Por que o Play Protect avisa na instalação?</span></summary>
+        <div class="faq-a" data-i18n-html="faq3a"><p>Porque o Kadra é instalado fora da Play Store e o acesso a notificações, usado pela automação opcional, é tratado como permissão sensível. O aviso não é uma detecção de vírus. Ainda assim, confira a origem: baixe só o APK oficial das <a href="https://github.com/Bmsaoh/kadra/releases/latest">releases do GitHub</a>, sempre com a mesma assinatura, e use “instalar mesmo assim” quando oferecido. Se não confiar, não instale — o código é aberto para conferir.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq4q">Quais permissões o app pede e para quê?</span></summary>
+        <div class="faq-a" data-i18n-html="faq4a"><ul>
+          <li><strong>Notificações:</strong> lembretes de vencimento, fim de teste grátis, reajuste programado e resumo mensal.</li>
+          <li><strong>Acesso a notificações (opcional):</strong> só se você ativar a automação, para detectar cobranças nas notificações de apps de banco conhecidos. Sem ativar, o app não lê notificação nenhuma, e ele explica antes de pedir.</li>
+          <li><strong>Internet:</strong> só para checar e, se você aceitar, baixar atualização do GitHub.</li>
+          <li><strong>Instalar atualização:</strong> pedida apenas quando você toca em baixar e atualizar dentro do app; o Android confirma a autorização.</li>
+          <li><strong>Biometria ou credencial do aparelho (opcional):</strong> bloquear a abertura do app, desligado por padrão.</li>
+          <li><strong>Arquivos pelo seletor do Android:</strong> importar extrato ou backup e salvar backup e relatório CSV onde você escolher, sem acesso geral ao armazenamento.</li>
+        </ul></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq5q">Como o app atualiza?</span></summary>
+        <div class="faq-a" data-i18n-html="faq5a"><p>O próprio Kadra avisa quando sai versão nova, mostra as novidades e baixa e instala direto por ele, mantendo seus dados. Se preferir, baixe o APK mais recente das <a href="https://github.com/Bmsaoh/kadra/releases/latest">releases do GitHub</a> e instale por cima: a assinatura é sempre a mesma, então os dados são preservados. A verificação automática pode ser desligada em Ajustes.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq6q">Meus dados vão para onde?</span></summary>
+        <div class="faq-a" data-i18n-html="faq6a"><p>Ficam no seu aparelho. Não há conta nem servidor do Kadra, e a detecção de cobranças acontece localmente. Seus dados só saem do celular quando você decide: ao salvar o arquivo de backup na sua nuvem ou ao exportar e compartilhar um relatório.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq7q">É grátis e de código aberto?</span></summary>
+        <div class="faq-a" data-i18n-html="faq7a"><p>Sim. O Kadra é gratuito, sem mensalidade para usar o app — inclusive a automação — e o código-fonte é aberto sob licença MIT no <a href="https://github.com/Bmsaoh/kadra">GitHub</a>, onde qualquer pessoa pode conferir o código ou compilar o próprio APK.</p></div>
+      </details>
+      <details>
+        <summary><span data-i18n="faq8q">Como instalo fora da Play Store?</span></summary>
+        <div class="faq-a" data-i18n-html="faq8a"><p>Baixe o APK oficial na página da <a href="https://github.com/Bmsaoh/kadra/releases/latest">release mais recente no GitHub</a>, abra o arquivo e permita a instalação de apps desconhecidos, se o Android pedir. Requer Android 8.0 ou superior. Depois da primeira instalação, as próximas versões chegam pelo próprio app.</p></div>
+      </details>
+    </div>
   </section>
 
   <div class="wrap cta">
     <h2 data-i18n="ctaTitle">Pronto para saber quanto suas assinaturas custam?</h2>
-    <p data-i18n="ctaText">Baixe o Renova, cadastre a primeira assinatura em segundos e nunca mais seja pego de surpresa por uma cobrança.</p>
-    <a class="btn" href="https://github.com/Bmsaoh/renova/releases/latest" data-i18n="downloadApk">Baixar APK para Android</a>
+    <p data-i18n="ctaText">Baixe o Kadra, cadastre a primeira assinatura em segundos e nunca mais seja pego de surpresa por uma cobrança.</p>
+    <a class="btn" href="https://github.com/Bmsaoh/kadra/releases/latest" data-i18n="downloadApk">Baixar APK para Android</a>
   </div>
 </main>
 
@@ -211,9 +276,9 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   <div class="wrap">
     <span data-i18n="footerMade">Feito por Bmsao · Licença MIT</span>
     <nav>
-      <a href="https://github.com/Bmsaoh/renova">GitHub</a>
-      <a href="https://github.com/Bmsaoh/renova/releases/latest" data-i18n="footerReleases">Releases</a>
-      <a href="https://github.com/Bmsaoh/renova/blob/main/LICENSE" data-i18n="footerLicense">Licença MIT</a>
+      <a href="https://github.com/Bmsaoh/kadra">GitHub</a>
+      <a href="https://github.com/Bmsaoh/kadra/releases/latest" data-i18n="footerReleases">Releases</a>
+      <a href="https://github.com/Bmsaoh/kadra/blob/main/LICENSE" data-i18n="footerLicense">Licença MIT</a>
     </nav>
   </div>
 </footer>
@@ -226,35 +291,55 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
     heroLead:"Android subscription manager, no account and no server: know how much you pay per month, when each charge is due and get reminded beforehand.",
     downloadApk:"Download APK for Android",
     viewCode:"View source code",
-    heroNote:"Android 8.0 or newer · Lightweight APK, about 173 KB · Open source (MIT)",
+    heroNote:"Android 8.0 or newer · Lightweight APK, about 185 KB · Open source (MIT) · Formerly Renova",
     shot1:"Subscriptions and next charge",
-    shot2:"Summary, budget and forecast",
+    shot2:"Summary, budget and reserve",
     shot3:"Settings, automation and backup",
     shotsCaption:"Interface screenshots with fictional sample data.",
-    featuresTitle:"What Renova does",
+    featuresTitle:"What Kadra does",
     featuresSub:"Everything on the device, no login and no subscription to use the app.",
-    f1t:"Totals and forecast", f1p:"Monthly and yearly totals, budget with alerts, 30/60/90-day forecast and due-date calendar.",
+    f1t:"Totals and forecast", f1p:"Monthly and yearly totals, budget with alerts, monthly reserve for quarterly, semiannual and yearly charges, 30/60/90-day forecast and due-date calendar.",
     f2t:"Reminders and widget", f2p:"9 AM due-date alerts, free-trial and scheduled price-change warnings, a monthly summary on the 1st and widgets with upcoming charges.",
     f3t:"Free automation", f3p:"Detects charges from banking-app notifications and OFX/CSV statements, suggesting you confirm or add them. No bank connection.",
     f4t:"Full history", f4p:"Payments recorded by year, price change since the first entry and undo when you mark as paid by mistake.",
     f5t:"Backup in your cloud", f5p:"A backup file in Drive, OneDrive or Dropbox, no in-app login, plus JSON export and import.",
     f6t:"Theme and language", f6p:"Light, dark or system theme and the whole app in Portuguese and English.",
-    f7t:"CSV report", f7p:"Export subscriptions and payments as CSV for spreadsheets, split the price with other people and pause until a return date.",
-    f8t:"In-app updates", f8p:"Renova tells you when a new version is out, shows what's new and downloads and installs it in place, keeping your data.",
+    f7t:"CSV report", f7p:"Export subscriptions and payments as CSV for spreadsheets, or everything at once in a .zip with backup and CSVs. Split the price with other people and pause until a return date.",
+    f8t:"In-app updates", f8p:"Kadra tells you when a new version is out, shows what's new and downloads and installs it in place, keeping your data.",
     privacyTitle:"Real privacy",
-    privacySub:"Subscription apps usually ask for your bank login and keep your data on a server. Renova goes the other way.",
-    p1:"<strong>Data on the device.</strong> Your subscriptions, imported statement and detected charges stay on the phone; there is no Renova account or server.",
+    privacySub:"Subscription apps usually ask for your bank login and keep your data on a server. Kadra goes the other way.",
+    p1:"<strong>Data on the device.</strong> Your subscriptions, imported statement and detected charges stay on the phone; there is no Kadra account or server.",
     p2:"<strong>Internet only for updates.</strong> The network is used only by the new-version checker on GitHub, which can be turned off in Settings.",
     p3:"<strong>Optional notifications.</strong> Reading bank notifications happens only with your permission, restricted to known banking apps, and the app explains each sensitive permission before asking.",
     p4:"<strong>Open source.</strong> Anyone can inspect the source code and build their own APK.",
     installTitle:"How to install",
     installSub:"No store, no account, in under a minute.",
-    s1t:"Download the APK", s1p:"On the latest release page on GitHub, download the newest Renova file.",
+    s1t:"Download the APK", s1p:"On the latest release page on GitHub, download the newest Kadra file.",
     s2t:"Open and allow", s2p:"Open the file and allow installing unknown apps, if Android asks.",
     s3t:"Done", s3p:"No account or connection needed. For future versions, the app itself tells you and updates.",
-    playProtect:"<strong>About Play Protect:</strong> it may warn about or try to block the install because it treats notification access as a sensitive permission in apps outside the Play Store. That does not mean Renova is a virus — the code is open and the official APK comes from the GitHub releases, always with the same signature. Check the origin and use \u201Cinstall anyway\u201D when offered.",
+    playProtect:"<strong>About Play Protect:</strong> it may warn about or try to block the install because it treats notification access as a sensitive permission in apps outside the Play Store. That does not mean Kadra is a virus — the code is open and the official APK comes from the GitHub releases, always with the same signature. Check the origin and use \u201Cinstall anyway\u201D when offered.",
+    faqTitle:"Frequently asked questions",
+    faq0q:"Is Kadra the former Renova?",
+    faq0a:"<p>Yes. The app was renamed to avoid confusion with other apps already called Renova, but it is the same app: your subscriptions, history and backups stay put, the APK signature is unchanged and updates install in place without losing data. The internal identifier was kept exactly for that.</p>",
+    faqSub:"Straight answers about accounts, privacy, permissions and installation.",
+    faq1q:"Do I need to create an account?",
+    faq1a:"<p>No. There is no sign-up or login: you open the app and add your subscriptions. The optional backup is a file in your own cloud, picked by you, with no login inside Kadra.</p>",
+    faq2q:"Does it work without internet?",
+    faq2a:"<p>Yes. Subscriptions, reminders, the widget, history, reports and statement import all work offline. The internet is only used to check for a new version — a check you can turn off in Settings — and to download the update, if you accept it.</p>",
+    faq3q:"Why does Play Protect warn during installation?",
+    faq3a:"<p>Because Kadra is installed outside the Play Store and notification access, used by the optional automation, is treated as a sensitive permission. The warning is not a virus detection. Still, check the origin: download only the official APK from the <a href=\"https://github.com/Bmsaoh/kadra/releases/latest\">GitHub releases</a>, always with the same signature, and use \u201Cinstall anyway\u201D when offered. If you do not trust it, do not install it — the code is open for inspection.</p>",
+    faq4q:"Which permissions does the app ask for, and why?",
+    faq4a:"<ul><li><strong>Notifications:</strong> due-date reminders, free-trial-end and scheduled price-change alerts, and the monthly summary.</li><li><strong>Notification access (optional):</strong> only if you turn on automation, to detect charges in notifications from known banking apps. Without it, the app reads no notifications at all, and it explains before asking.</li><li><strong>Internet:</strong> only to check for and, if you accept, download updates from GitHub.</li><li><strong>Install updates:</strong> requested only when you tap download and update inside the app; Android confirms the authorization.</li><li><strong>Biometrics or device credential (optional):</strong> lock the app on opening, off by default.</li><li><strong>Files through the Android picker:</strong> import a statement or backup and save backups and CSV reports where you choose, with no general storage access.</li></ul>",
+    faq5q:"How does the app update?",
+    faq5a:"<p>Kadra itself tells you when a new version is out, shows what is new and downloads and installs it in place, keeping your data. If you prefer, download the newest APK from the <a href=\"https://github.com/Bmsaoh/kadra/releases/latest\">GitHub releases</a> and install it over the current one: the signature is always the same, so your data is preserved. The automatic check can be turned off in Settings.</p>",
+    faq6q:"Where does my data go?",
+    faq6a:"<p>It stays on your device. There is no Kadra account or server, and charge detection happens locally. Your data only leaves the phone when you decide: when you save the backup file to your cloud or export and share a report.</p>",
+    faq7q:"Is it free and open source?",
+    faq7a:"<p>Yes. Kadra is free, with no subscription to use the app — automation included — and the source code is open under the MIT license on <a href=\"https://github.com/Bmsaoh/kadra\">GitHub</a>, where anyone can inspect the code or build their own APK.</p>",
+    faq8q:"How do I install it outside the Play Store?",
+    faq8a:"<p>Download the official APK from the <a href=\"https://github.com/Bmsaoh/kadra/releases/latest\">latest release page on GitHub</a>, open the file and allow installing unknown apps, if Android asks. Requires Android 8.0 or newer. After the first install, future versions arrive through the app itself.</p>",
     ctaTitle:"Ready to know what your subscriptions cost?",
-    ctaText:"Download Renova, add your first subscription in seconds and never be caught off guard by a charge again.",
+    ctaText:"Download Kadra, add your first subscription in seconds and never be caught off guard by a charge again.",
     footerMade:"Made by Bmsao · MIT License",
     footerReleases:"Releases",
     footerLicense:"MIT License"
@@ -263,8 +348,8 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
   document.querySelectorAll("[data-i18n]").forEach(function(el){ PT[el.getAttribute("data-i18n")] = el.textContent; });
   document.querySelectorAll("[data-i18n-html]").forEach(function(el){ PT[el.getAttribute("data-i18n-html")] = el.innerHTML; });
   var alts = {
-    pt:["Tela Assinaturas do Renova","Tela Resumo do Renova","Tela Ajustes do Renova"],
-    en:["Renova Subscriptions screen","Renova Summary screen","Renova Settings screen"]
+    pt:["Tela Assinaturas do Kadra","Tela Resumo do Kadra","Tela Ajustes do Kadra"],
+    en:["Kadra Subscriptions screen","Kadra Summary screen","Kadra Settings screen"]
   };
   function apply(lang){
     var dict = lang === "en" ? EN : PT;
@@ -280,15 +365,15 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
       img.alt = alts[lang][i - 1];
     }
     document.documentElement.lang = lang === "en" ? "en" : "pt-BR";
-    document.title = lang === "en" ? "Renova — your subscriptions under control" : "Renova — suas assinaturas sob controle";
+    document.title = lang === "en" ? "Kadra — your subscriptions under control" : "Kadra — suas assinaturas sob controle";
     document.getElementById("lang-pt").setAttribute("aria-pressed", lang === "pt" ? "true" : "false");
     document.getElementById("lang-en").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
-    try { localStorage.setItem("renova-lang", lang); } catch(e){}
+    try { localStorage.setItem("kadra-lang", lang); } catch(e){}
   }
   document.getElementById("lang-pt").addEventListener("click", function(){ apply("pt"); });
   document.getElementById("lang-en").addEventListener("click", function(){ apply("en"); });
   var saved = null;
-  try { saved = localStorage.getItem("renova-lang"); } catch(e){}
+  try { saved = localStorage.getItem("kadra-lang") || localStorage.getItem("renova-lang"); } catch(e){}
   if (saved === "en" || saved === "pt") apply(saved);
   else if ((navigator.language || "").toLowerCase().indexOf("pt") !== 0) apply("en");
 })();

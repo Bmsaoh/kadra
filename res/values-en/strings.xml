@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Renova</string>
+    <string name="app_name">Kadra</string>
     <string name="widget_description">Next three charges and monthly total for your subscriptions</string>
-    <string name="bank_listener_label">Renova — detect charges</string>
+    <string name="bank_listener_label">Kadra — detect charges</string>
     <string name="shortcut_new">New subscription</string>
     <string name="shortcut_new_long">Add a new subscription</string>
     <string name="shortcut_summary">Summary</string>

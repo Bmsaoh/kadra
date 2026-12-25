@@ -104,7 +104,7 @@ public class RenovaWidget extends AppWidgetProvider {
             views.setOnClickPendingIntent(ROWS[0], openIntent(ctx, -1));
             views.setViewVisibility(ROWS[1], View.GONE);
             views.setViewVisibility(ROWS[2], View.GONE);
-            views.setTextViewText(R.id.widget_footer, "Renova");
+            views.setTextViewText(R.id.widget_footer, "Kadra");
         } else {
             for (int i = 0; i < ROWS.length; i++) {
                 if (i >= upcoming.size()) {

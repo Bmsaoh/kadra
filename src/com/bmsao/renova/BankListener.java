@@ -60,8 +60,8 @@ public class BankListener extends NotificationListenerService {
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(I18n.t("Cobrança detectada: ", "Charge detected: ") + who)
                 .setContentText(Sub.money(charge.cents)
-                        + I18n.t(" — toque para revisar no Renova",
-                                " — tap to review in Renova"))
+                        + I18n.t(" — toque para revisar no Kadra",
+                                " — tap to review in Kadra"))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build();

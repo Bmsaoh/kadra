@@ -22,32 +22,44 @@ public class UpdateTest {
         check("ausente", Update.jsonString(json, "nada") == null);
 
         // Asset oficial da release (dados ficticios de versao).
-        String official = "https://github.com/Bmsaoh/renova/releases/"
-                + "download/v2.3.4/Renova-v2.3.4.apk";
+        String official = "https://github.com/Bmsaoh/kadra/releases/"
+                + "download/v2.3.4/Kadra-v2.3.4.apk";
         check("url oficial montada",
                 official.equals(Update.officialApkUrl("v2.3.4")));
         check("url oficial aceita",
                 Update.isOfficialApkUrl(official, "v2.3.4"));
         check("host estranho recusado", !Update.isOfficialApkUrl(
-                "https://exemplo.com/Bmsaoh/renova/releases/download/"
-                        + "v2.3.4/Renova-v2.3.4.apk", "v2.3.4"));
+                "https://exemplo.com/Bmsaoh/kadra/releases/download/"
+                        + "v2.3.4/Kadra-v2.3.4.apk", "v2.3.4"));
         check("http recusado", !Update.isOfficialApkUrl(
                 official.replace("https://", "http://"), "v2.3.4"));
         check("repo estranho recusado", !Update.isOfficialApkUrl(
-                official.replace("Bmsaoh/renova", "outro/renova"),
+                official.replace("Bmsaoh/kadra", "outro/kadra"),
                 "v2.3.4"));
         check("versao trocada recusada",
                 !Update.isOfficialApkUrl(official, "v2.3.5"));
         check("nome trocado recusado", !Update.isOfficialApkUrl(
-                official.replace("Renova-v2.3.4.apk", "outro.apk"),
+                official.replace("Kadra-v2.3.4.apk", "outro.apk"),
                 "v2.3.4"));
         check("query recusada",
                 !Update.isOfficialApkUrl(official + "?x=1", "v2.3.4"));
         check("null recusado", !Update.isOfficialApkUrl(null, "v2.3.4"));
         check("tag lixo sem url", Update.officialApkUrl("abc") == null);
+        check("urls do repo kadra",
+                Update.LATEST_URL.equals("https://api.github.com/"
+                        + "repos/Bmsaoh/kadra/releases/latest")
+                        && Update.RELEASES_URL.equals(
+                                "https://github.com/Bmsaoh/kadra/"
+                                        + "releases/latest"));
+        check("repo antigo recusado", !Update.isOfficialApkUrl(
+                official.replace("Bmsaoh/kadra", "Bmsaoh/renova"),
+                "v2.3.4"));
+        check("asset antigo recusado", !Update.isOfficialApkUrl(
+                official.replace("Kadra-v2.3.4.apk",
+                        "Renova-v2.3.4.apk"), "v2.3.4"));
 
         String release = "{\"tag_name\":\"v2.3.4\",\"assets\":[{"
-                + "\"name\":\"Renova-v2.3.4.apk\",\"size\":131072,"
+                + "\"name\":\"Kadra-v2.3.4.apk\",\"size\":131072,"
                 + "\"browser_download_url\":\"" + official + "\"}]}";
         Update.Asset asset = Update.assetFor(release, "v2.3.4");
         check("asset extraido", asset != null

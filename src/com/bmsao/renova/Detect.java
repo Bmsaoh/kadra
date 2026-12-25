@@ -47,34 +47,369 @@ public class Detect {
         // ids de transacao mudam a cada cobranca (ex.: "IFOOD 88273645"):
         // sem remover, o agrupamento do extrato nunca junta as repeticoes
         n = n.replaceAll("\\b\\w*\\d{4,}\\w*\\b", " ");
-        n = n.replaceAll("\\b(COM|BR|SA|LTDA|ME|EIRELI|PAGAMENTO|PAG|PIX|"
+        // ruido de descritor de fatura: sufixo de dominio/pais, forma
+        // societaria, intermediario de pagamento ("PAG*SERVICO",
+        // "PAYPAL *SERVICO", "EBANX*SERVICO", "SERVICO.COM.BR") e
+        // palavras genericas de cobranca PT/EN. Intermediario sozinho
+        // vira vazio/generico: nao da para saber qual servico foi pago.
+        n = n.replaceAll("\\b(COM|BR|BRA|BRASIL|BRAZIL|US|USA|UK|EU|PT|ES|"
+                + "MX|AR|CL|CO|PE|UY|CA|AU|NZ|DE|FR|NL|JP|KR|SA|LTDA|ME|"
+                + "EIRELI|INC|LLC|LTD|BV|NV|GMBH|SAS|SRL|PTY|CORP|COMPANY|"
+                + "AB|PLC|LLP|SARL|PAGAMENTO|PAGAMENTOS|PAG|PIX|BOLETO|"
+                + "FATURA|PARCELA|PARC|MENSALIDADE|ANUIDADE|MENSAL|ANUAL|"
                 + "DEBITO|CREDITO|CARTAO|COMPRA|APROVADA|APROVADO|"
-                + "ASSINATURA|RECORRENTE|AUTOMATICO|AUTOMATICA|"
-                + "PAYMENT|PURCHASE|APPROVED|SUBSCRIPTION|RECURRING|"
-                + "AUTOMATIC|CHARGE|DEBIT|CREDIT|CARD|WWW|HTTP|HTTPS)\\b", " ");
+                + "ASSINATURA|ASSINATURAS|RECORRENTE|AUTOMATICO|AUTOMATICA|"
+                + "SERVICO|SERVICOS|SERVICE|SERVICES|"
+                + "INTERNET|TECNOLOGIA|TECHNOLOGY|PLATAFORMA|PLATFORM|"
+                + "BILL|BILLING|CHARGES|MEMBERSHIP|MONTHLY|ANNUAL|YEARLY|"
+                + "INVOICE|RECEIPT|RECIBO|STORE|PAYPAL|EBANX|DLOCAL|DLO|"
+                + "PAGSEGURO|PAGBANK|MERCADOPAGO|PICPAY|STRIPE|ADYEN|"
+                + "WORLDPAY|RAPYD|BOACOMPRA|FASTSPRING|PADDLE|CHECKOUT|"
+                + "PAGARME|VINDI|IUGU|ASAAS|GETNET|SAFRAPAY|CIELO|NUPAY|"
+                + "PAYMENT|PAYMENTS|PURCHASE|APPROVED|SUBSCRIPTION|"
+                + "SUBSCRIPTIONS|RECURRING|AUTOMATIC|CHARGE|DEBIT|CREDIT|"
+                + "CARD|WWW|HTTP|HTTPS)\\b", " ");
         return n.replaceAll("\\s+", " ").trim();
     }
 
-    /** Servicos conhecidos: chave na descricao -> nome amigavel. */
+    /**
+     * Servicos publicos conhecidos: chave na descricao normalizada ->
+     * nome amigavel + categoria canonica (as de Sub.CATEGORIES).
+     * A ordem importa: compostos especificos vem antes do nome generico
+     * ("YOUTUBE MUSIC" antes de "YOUTUBE", "AMAZON PRIME" antes de
+     * "AMAZON"), para a cobranca nao virar o servico errado.
+     * Flags: "E" = chave ambigua (palavra comum/nome curto), so casa se
+     * for o descritor inteiro ("MAX", "MAX.COM" -> Max; "MAXIMA" e
+     * "LOJA MAX" nao); "P" = plataforma/intermediario, nao vence a
+     * varredura do texto da notificacao (o servico citado vence).
+     * Sem correspondencia segura, o nome continua generico.
+     */
     private static final String[][] KNOWN = {
-                {"NETFLIX", "Netflix"}, {"SPOTIFY", "Spotify"},
-                {"CRUNCHYROLL", "Crunchyroll"}, {"YOUTUBE", "YouTube Premium"},
-                {"GOOGLE", "Google"}, {"AMAZON", "Amazon Prime"},
-                {"PRIME VIDEO", "Prime Video"}, {"DISNEY", "Disney+"},
-                {"HBO", "Max"}, {"MAX", "Max"}, {"APPLE", "Apple"},
-                {"MICROSOFT", "Microsoft"}, {"XBOX", "Game Pass"},
-                {"PLAYSTATION", "PlayStation Plus"}, {"STEAM", "Steam"},
-                {"IFOOD", "iFood"}, {"UBER", "Uber"}, {"GLOBOPLAY", "Globoplay"},
-                {"PARAMOUNT", "Paramount+"}, {"DEEZER", "Deezer"},
-                {"TWITCH", "Twitch"}, {"DISCORD", "Discord Nitro"},
-                {"CHATGPT", "ChatGPT"}, {"OPENAI", "ChatGPT"},
-                {"NUUVEM", "Nuuvem"}, {"EPIC", "Epic Games"}};
+            // ---- compostos especificos
+            {"YOUTUBE MUSIC", "YouTube Music", "Música", ""},
+            {"YOUTUBE PREMIUM", "YouTube Premium", "Streaming", ""},
+            {"YOUTUBEPREMIUM", "YouTube Premium", "Streaming", ""},
+            {"YOUTUBEMUSIC", "YouTube Music", "Música", ""},
+            {"APPLE MUSIC", "Apple Music", "Música", ""},
+            {"APPLEMUSIC", "Apple Music", "Música", ""},
+            {"APPLE TV", "Apple TV+", "Streaming", ""},
+            {"APPLETVPLUS", "Apple TV+", "Streaming", ""},
+            {"APPLE FITNESS", "Apple Fitness+", "Saúde", ""},
+            {"AMAZON MUSIC", "Amazon Music", "Música", ""},
+            {"AMAZON PRIME", "Amazon Prime", "Streaming", ""},
+            {"AMAZONPRIME", "Amazon Prime", "Streaming", ""},
+            {"AMZN PRIME", "Amazon Prime", "Streaming", ""},
+            {"PRIME VIDEO", "Prime Video", "Streaming", ""},
+            {"PRIMEVIDEO", "Prime Video", "Streaming", ""},
+            {"KINDLE UNLIMITED", "Kindle Unlimited", "Educação", ""},
+            {"KINDLEUNLIMITED", "Kindle Unlimited", "Educação", ""},
+            {"AMAZON WEB", "Amazon Web Services", "Nuvem e apps", ""},
+            {"GOOGLE ONE", "Google One", "Nuvem e apps", ""},
+            {"GOOGLEONE", "Google One", "Nuvem e apps", ""},
+            {"GOOGLE WORKSPACE", "Google Workspace", "Produtividade", ""},
+            {"GOOGLEWORKSPACE", "Google Workspace", "Produtividade", ""},
+            {"GOOGLE AI", "Google AI", "Nuvem e apps", ""},
+            {"GEMINI ADVANCED", "Gemini Advanced", "Nuvem e apps", ""},
+            {"MICROSOFT 365", "Microsoft 365", "Produtividade", ""},
+            {"MICROSOFT365", "Microsoft 365", "Produtividade", ""},
+            {"OFFICE 365", "Microsoft 365", "Produtividade", ""},
+            {"OFFICE365", "Microsoft 365", "Produtividade", ""},
+            {"MICROSOFT AZURE", "Microsoft Azure", "Nuvem e apps", ""},
+            {"ADOBE CREATIVE CLOUD", "Adobe Creative Cloud", "Produtividade", ""},
+            {"XBOX GAME PASS", "Game Pass", "Jogos", ""},
+            {"GAME PASS", "Game Pass", "Jogos", ""},
+            {"GAMEPASS", "Game Pass", "Jogos", ""},
+            {"PLAYSTATION PLUS", "PlayStation Plus", "Jogos", ""},
+            {"PLAYSTATIONPLUS", "PlayStation Plus", "Jogos", ""},
+            {"PS PLUS", "PlayStation Plus", "Jogos", ""},
+            {"NINTENDO SWITCH ONLINE", "Nintendo Switch Online", "Jogos", ""},
+            {"EA PLAY", "EA Play", "Jogos", ""},
+            {"EAPLAY", "EA Play", "Jogos", ""},
+            {"UBISOFT PLUS", "Ubisoft+", "Jogos", ""},
+            {"UBISOFTPLUS", "Ubisoft+", "Jogos", ""},
+            {"GEFORCE NOW", "GeForce NOW", "Jogos", ""},
+            {"GEFORCENOW", "GeForce NOW", "Jogos", ""},
+            {"RIOT GAMES", "Riot Games", "Jogos", ""},
+            {"BATTLE NET", "Battle.net", "Jogos", ""},
+            {"LEVEL UP GAMES", "Level Up Games", "Jogos", ""},
+            {"HUMBLE BUNDLE", "Humble Bundle", "Jogos", ""},
+            {"ITCH IO", "itch.io", "Jogos", ""},
+            {"EPIC GAMES", "Epic Games", "Jogos", ""},
+            {"HBO MAX", "Max", "Streaming", ""},
+            {"HBOMAX", "Max", "Streaming", ""},
+            {"DISNEY PLUS", "Disney+", "Streaming", ""},
+            {"DISNEYPLUS", "Disney+", "Streaming", ""},
+            {"PARAMOUNT PLUS", "Paramount+", "Streaming", ""},
+            {"PARAMOUNTPLUS", "Paramount+", "Streaming", ""},
+            {"STAR PLUS", "Star+", "Streaming", ""},
+            {"DISCOVERY PLUS", "Discovery+", "Streaming", ""},
+            {"LIONSGATE PLUS", "Lionsgate+", "Streaming", ""},
+            {"MGM PLUS", "MGM+", "Streaming", ""},
+            {"AMC PLUS", "AMC+", "Streaming", ""},
+            {"CLARO TV", "Claro TV+", "Streaming", ""},
+            {"CLARO MUSICA", "Claro Música", "Música", ""},
+            {"VIVO PLAY", "Vivo Play", "Streaming", ""},
+            {"VIVO FIBRA", "Vivo Fibra", "Outros", ""},
+            {"OI FIBRA", "Oi Fibra", "Outros", ""},
+            {"TIM ULTRAFIBRA", "TIM Ultrafibra", "Outros", ""},
+            {"SKY PLUS", "Sky+", "Streaming", ""},
+            {"SKY TV", "Sky", "Streaming", ""},
+            {"RAKUTEN VIKI", "Rakuten Viki", "Streaming", ""},
+            {"CURIOSITY STREAM", "Curiosity Stream", "Streaming", ""},
+            {"NBA LEAGUE PASS", "NBA League Pass", "Streaming", ""},
+            {"UFC FIGHT PASS", "UFC Fight Pass", "Streaming", ""},
+            {"SIRIUS XM", "SiriusXM", "Música", ""},
+            {"INSIGHT TIMER", "Insight Timer", "Saúde", ""},
+            {"SMART FIT", "Smart Fit", "Saúde", ""},
+            {"LINKEDIN LEARNING", "LinkedIn Learning", "Produtividade", ""},
+            {"DIGITAL OCEAN", "DigitalOcean", "Nuvem e apps", ""},
+            {"PROTON VPN", "Proton VPN", "Nuvem e apps", ""},
+            {"PROTON MAIL", "Proton Mail", "Nuvem e apps", ""},
+            {"PROTON DRIVE", "Proton Drive", "Nuvem e apps", ""},
+            {"ELEVEN LABS", "ElevenLabs", "Nuvem e apps", ""},
+            {"CLAUDE AI", "Claude", "Nuvem e apps", ""},
+            {"CHARACTER AI", "Character.AI", "Nuvem e apps", ""},
+            {"UBER EATS", "Uber Eats", "Outros", ""},
+            {"UBEREATS", "Uber Eats", "Outros", ""},
+            {"MERCADO LIVRE", "Mercado Livre", "Outros", ""},
+            {"MERCADOLIVRE", "Mercado Livre", "Outros", ""},
+            {"MAGAZINE LUIZA", "Magazine Luiza", "Outros", ""},
+            // ---- streaming (nome distintivo)
+            {"NETFLIX", "Netflix", "Streaming", ""},
+            {"NETFLIXCOM", "Netflix", "Streaming", ""},
+            {"CRUNCHYROLL", "Crunchyroll", "Streaming", ""},
+            {"YOUTUBE", "YouTube Premium", "Streaming", ""},
+            {"DISNEY", "Disney+", "Streaming", ""},
+            {"HBO", "Max", "Streaming", ""},
+            {"GLOBOPLAY", "Globoplay", "Streaming", ""},
+            {"PARAMOUNT", "Paramount+", "Streaming", ""},
+            {"TWITCH", "Twitch", "Streaming", ""},
+            {"HULU", "Hulu", "Streaming", ""},
+            {"PEACOCK", "Peacock", "Streaming", ""},
+            {"MUBI", "MUBI", "Streaming", ""},
+            {"LOOKE", "Looke", "Streaming", ""},
+            {"TELECINE", "Telecine", "Streaming", ""},
+            {"PLAYPLUS", "PlayPlus", "Streaming", ""},
+            {"BANDPLAY", "BandPlay", "Streaming", ""},
+            {"DIRECTV", "DirecTV", "Streaming", ""},
+            {"DGO", "DGO", "Streaming", "E"},
+            {"ZAPPING", "Zapping", "Streaming", ""},
+            {"OLDFLIX", "Oldflix", "Streaming", ""},
+            {"HIDIVE", "HIDIVE", "Streaming", ""},
+            {"FUNIMATION", "Funimation", "Streaming", ""},
+            {"DAZN", "DAZN", "Streaming", ""},
+            {"ESPN", "ESPN", "Streaming", ""},
+            {"STARZ", "Starz", "Streaming", ""},
+            {"BRITBOX", "BritBox", "Streaming", ""},
+            {"ACORN TV", "Acorn TV", "Streaming", ""},
+            {"SHUDDER", "Shudder", "Streaming", ""},
+            {"NEBULA", "Nebula", "Streaming", ""},
+            {"DROPOUT", "Dropout", "Streaming", ""},
+            {"LIONSGATE", "Lionsgate+", "Streaming", ""},
+            {"FUBO", "Fubo", "Streaming", ""},
+            // ---- musica e audio
+            {"SPOTIFY", "Spotify", "Música", ""},
+            {"SPOTIFYAB", "Spotify", "Música", ""},
+            {"DEEZER", "Deezer", "Música", ""},
+            {"TIDAL", "Tidal", "Música", ""},
+            {"QOBUZ", "Qobuz", "Música", ""},
+            {"NAPSTER", "Napster", "Música", ""},
+            {"SOUNDCLOUD", "SoundCloud", "Música", ""},
+            {"BANDCAMP", "Bandcamp", "Música", ""},
+            {"AUDIOMACK", "Audiomack", "Música", ""},
+            {"ANGHAMI", "Anghami", "Música", ""},
+            {"BOOMPLAY", "Boomplay", "Música", ""},
+            {"KKBOX", "KKBOX", "Música", ""},
+            {"SIRIUSXM", "SiriusXM", "Música", ""},
+            {"TUNEIN", "TuneIn", "Música", ""},
+            {"IHEARTRADIO", "iHeartRadio", "Música", ""},
+            // ---- jogos
+            {"XBOX", "Game Pass", "Jogos", ""},
+            {"PLAYSTATION", "PlayStation Plus", "Jogos", ""},
+            {"PSN", "PlayStation Plus", "Jogos", ""},
+            {"NINTENDO", "Nintendo", "Jogos", ""},
+            {"STEAM", "Steam", "Jogos", ""},
+            {"NUUVEM", "Nuuvem", "Jogos", ""},
+            {"UBISOFT", "Ubisoft", "Jogos", ""},
+            {"BLIZZARD", "Battle.net", "Jogos", ""},
+            {"ROBLOX", "Roblox", "Jogos", ""},
+            {"FORTNITE", "Fortnite", "Jogos", ""},
+            {"MINECRAFT", "Minecraft", "Jogos", ""},
+            {"VALORANT", "Valorant", "Jogos", ""},
+            {"HOYOVERSE", "HoYoverse", "Jogos", ""},
+            {"MIHOYO", "HoYoverse", "Jogos", ""},
+            {"GARENA", "Garena", "Jogos", ""},
+            {"SUPERCELL", "Supercell", "Jogos", ""},
+            {"PLAYRIX", "Playrix", "Jogos", ""},
+            // ---- nuvem, apps, seguranca e IA
+            {"ICLOUD", "iCloud+", "Nuvem e apps", ""},
+            {"DROPBOX", "Dropbox", "Nuvem e apps", ""},
+            {"ONEDRIVE", "OneDrive", "Nuvem e apps", ""},
+            {"PCLOUD", "pCloud", "Nuvem e apps", ""},
+            {"BACKBLAZE", "Backblaze", "Nuvem e apps", ""},
+            {"NORDVPN", "NordVPN", "Nuvem e apps", ""},
+            {"EXPRESSVPN", "ExpressVPN", "Nuvem e apps", ""},
+            {"SURFSHARK", "Surfshark", "Nuvem e apps", ""},
+            {"PROTON", "Proton", "Nuvem e apps", ""},
+            {"MULLVAD", "Mullvad VPN", "Nuvem e apps", ""},
+            {"WINDSCRIBE", "Windscribe", "Nuvem e apps", ""},
+            {"NORTON", "Norton", "Nuvem e apps", ""},
+            {"MCAFEE", "McAfee", "Nuvem e apps", ""},
+            {"AVAST", "Avast", "Nuvem e apps", ""},
+            {"KASPERSKY", "Kaspersky", "Nuvem e apps", ""},
+            {"BITDEFENDER", "Bitdefender", "Nuvem e apps", ""},
+            {"MALWAREBYTES", "Malwarebytes", "Nuvem e apps", ""},
+            {"1PASSWORD", "1Password", "Nuvem e apps", ""},
+            {"BITWARDEN", "Bitwarden", "Nuvem e apps", ""},
+            {"LASTPASS", "LastPass", "Nuvem e apps", ""},
+            {"DASHLANE", "Dashlane", "Nuvem e apps", ""},
+            {"CHATGPT", "ChatGPT", "Nuvem e apps", ""},
+            {"OPENAI", "ChatGPT", "Nuvem e apps", ""},
+            {"ANTHROPIC", "Claude", "Nuvem e apps", ""},
+            {"PERPLEXITY", "Perplexity", "Nuvem e apps", ""},
+            {"MIDJOURNEY", "Midjourney", "Nuvem e apps", ""},
+            {"ELEVENLABS", "ElevenLabs", "Nuvem e apps", ""},
+            {"DISCORD", "Discord Nitro", "Nuvem e apps", ""},
+            {"AZURE", "Microsoft Azure", "Nuvem e apps", ""},
+            {"AWS", "Amazon Web Services", "Nuvem e apps", ""},
+            {"CLOUDFLARE", "Cloudflare", "Nuvem e apps", ""},
+            {"DIGITALOCEAN", "DigitalOcean", "Nuvem e apps", ""},
+            {"VERCEL", "Vercel", "Nuvem e apps", ""},
+            {"NETLIFY", "Netlify", "Nuvem e apps", ""},
+            {"HEROKU", "Heroku", "Nuvem e apps", ""},
+            {"NAMECHEAP", "Namecheap", "Nuvem e apps", ""},
+            {"GODADDY", "GoDaddy", "Nuvem e apps", ""},
+            {"HOSTINGER", "Hostinger", "Nuvem e apps", ""},
+            {"HOSTGATOR", "HostGator", "Nuvem e apps", ""},
+            {"LOCAWEB", "Locaweb", "Nuvem e apps", ""},
+            // ---- produtividade
+            {"ADOBE", "Adobe", "Produtividade", ""},
+            {"CANVA", "Canva", "Produtividade", ""},
+            {"NOTION", "Notion", "Produtividade", ""},
+            {"EVERNOTE", "Evernote", "Produtividade", ""},
+            {"TODOIST", "Todoist", "Produtividade", ""},
+            {"TRELLO", "Trello", "Produtividade", ""},
+            {"ASANA", "Asana", "Produtividade", ""},
+            {"CLICKUP", "ClickUp", "Produtividade", ""},
+            {"AIRTABLE", "Airtable", "Produtividade", ""},
+            {"MIRO", "Miro", "Produtividade", ""},
+            {"LOOM", "Loom", "Produtividade", ""},
+            {"CALENDLY", "Calendly", "Produtividade", ""},
+            {"ZAPIER", "Zapier", "Produtividade", ""},
+            {"IFTTT", "IFTTT", "Produtividade", ""},
+            {"FIGMA", "Figma", "Produtividade", ""},
+            {"SLACK", "Slack", "Produtividade", ""},
+            {"ZOOM", "Zoom", "Produtividade", ""},
+            {"GITHUB", "GitHub", "Produtividade", ""},
+            {"GITLAB", "GitLab", "Produtividade", ""},
+            {"JETBRAINS", "JetBrains", "Produtividade", ""},
+            {"GRAMMARLY", "Grammarly", "Produtividade", ""},
+            {"LINKEDIN", "LinkedIn Premium", "Produtividade", ""},
+            // ---- saude
+            {"WELLHUB", "Wellhub", "Saúde", ""},
+            {"GYMPASS", "Gympass", "Saúde", ""},
+            {"TOTALPASS", "TotalPass", "Saúde", ""},
+            {"SMARTFIT", "Smart Fit", "Saúde", ""},
+            {"STRAVA", "Strava", "Saúde", ""},
+            {"HEADSPACE", "Headspace", "Saúde", ""},
+            {"MEDITOPIA", "Meditopia", "Saúde", ""},
+            {"MYFITNESSPAL", "MyFitnessPal", "Saúde", ""},
+            {"FITBIT", "Fitbit Premium", "Saúde", ""},
+            {"PELOTON", "Peloton", "Saúde", ""},
+            {"NOOM", "Noom", "Saúde", ""},
+            {"ZENKLUB", "Zenklub", "Saúde", ""},
+            {"VITTUDE", "Vittude", "Saúde", ""},
+            {"DOCTORALIA", "Doctoralia", "Saúde", ""},
+            // ---- educacao e leitura
+            {"DUOLINGO", "Duolingo", "Educação", ""},
+            {"BABBEL", "Babbel", "Educação", ""},
+            {"BUSUU", "Busuu", "Educação", ""},
+            {"MEMRISE", "Memrise", "Educação", ""},
+            {"COURSERA", "Coursera", "Educação", ""},
+            {"UDEMY", "Udemy", "Educação", ""},
+            {"SKILLSHARE", "Skillshare", "Educação", ""},
+            {"MASTERCLASS", "MasterClass", "Educação", ""},
+            {"ALURA", "Alura", "Educação", ""},
+            {"DESCOMPLICA", "Descomplica", "Educação", ""},
+            {"HOTMART", "Hotmart", "Educação", ""},
+            {"KIWIFY", "Kiwify", "Educação", ""},
+            {"EDUZZ", "Eduzz", "Educação", ""},
+            {"CODECADEMY", "Codecademy", "Educação", ""},
+            {"DATACAMP", "DataCamp", "Educação", ""},
+            {"PLURALSIGHT", "Pluralsight", "Educação", ""},
+            {"AUDIBLE", "Audible", "Educação", ""},
+            {"KINDLE", "Kindle", "Educação", ""},
+            {"SCRIBD", "Scribd", "Educação", ""},
+            {"EVERAND", "Everand", "Educação", ""},
+            {"BLINKIST", "Blinkist", "Educação", ""},
+            // ---- entrega, transporte e compras
+            {"IFOOD", "iFood", "Outros", ""},
+            {"RAPPI", "Rappi", "Outros", ""},
+            {"UBER", "Uber", "Outros", ""},
+            {"DOORDASH", "DoorDash", "Outros", ""},
+            {"DELIVEROO", "Deliveroo", "Outros", ""},
+            {"GLOVO", "Glovo", "Outros", ""},
+            {"CABIFY", "Cabify", "Outros", ""},
+            {"INDRIVE", "inDrive", "Outros", ""},
+            {"LYFT", "Lyft", "Outros", ""},
+            {"SHOPEE", "Shopee", "Outros", ""},
+            {"ALIEXPRESS", "AliExpress", "Outros", ""},
+            {"SHEIN", "Shein", "Outros", ""},
+            {"MAGALU", "Magalu", "Outros", ""},
+            {"GUMROAD", "Gumroad", "Outros", ""},
+            // ---- ambiguos: so o descritor inteiro casa
+            {"MAX", "Max", "Streaming", "E"},
+            {"PREMIERE", "Premiere", "Streaming", "E"},
+            {"COMBATE", "Combate", "Streaming", "E"},
+            {"DISCOVERY", "Discovery+", "Streaming", "E"},
+            {"VIKI", "Rakuten Viki", "Streaming", "E"},
+            {"SBT", "+SBT", "Streaming", "E"},
+            {"NFL", "NFL+", "Streaming", "E"},
+            {"UFC", "UFC Fight Pass", "Streaming", "E"},
+            {"EPIC", "Epic Games", "Jogos", "E"},
+            {"GOG", "GOG", "Jogos", "E"},
+            {"CHESS", "Chess.com", "Jogos", "E"},
+            {"RIOT", "Riot Games", "Jogos", "E"},
+            {"MEGA", "MEGA", "Nuvem e apps", "E"},
+            {"AVG", "AVG", "Nuvem e apps", "E"},
+            {"CLAUDE", "Claude", "Nuvem e apps", "E"},
+            {"GEMINI", "Gemini Advanced", "Nuvem e apps", "E"},
+            {"COPILOT", "Copilot", "Nuvem e apps", "E"},
+            {"RUNWAY", "Runway", "Nuvem e apps", "E"},
+            {"MONDAY", "Monday.com", "Produtividade", "E"},
+            {"CALM", "Calm", "Saúde", "E"},
+            {"99", "99", "Outros", "E"},
+            {"99APP", "99", "Outros", ""},
+            {"MELI", "Meli+", "Outros", "E"},
+            {"SKY", "Sky", "Streaming", "E"},
+            {"STAR", "Star+", "Streaming", "E"},
+            {"MGM", "MGM+", "Streaming", "E"},
+            {"AMC", "AMC+", "Streaming", "E"},
+            // ---- genericos e plataformas (por ultimo)
+            {"AMAZON", "Amazon", "Outros", ""},
+            {"AMZN", "Amazon", "Outros", ""},
+            {"MICROSOFT", "Microsoft", "Nuvem e apps", ""},
+            {"MSFT", "Microsoft", "Nuvem e apps", ""},
+            {"GOOGLE PLAY", "Google Play", "Nuvem e apps", "P"},
+            {"GOOGLEPLAY", "Google Play", "Nuvem e apps", "P"},
+            {"GOOGLE", "Google", "Nuvem e apps", "P"},
+            {"APPLE", "Apple", "Nuvem e apps", "P"}};
+
+    /** Entrada conhecida da descricao normalizada, ou null se incerta. */
+    private static String[] knownFor(String normalized) {
+        for (String[] k : KNOWN) {
+            if (k[3].contains("E")) {
+                if (normalized.equals(k[0])) return k;
+            } else if (containsWord(normalized, k[0])) return k;
+        }
+        return null;
+    }
 
     /** Nome amigavel a partir da descricao do extrato. */
     public static String prettyName(String description) {
         String n = normalize(description);
-        for (String[] k : KNOWN)
-            if (containsWord(n, k[0])) return k[1];
+        String[] k = knownFor(n);
+        if (k != null) return k[1];
         if (n.isEmpty()) return I18n.t("Assinatura", "Subscription");
         String[] words = n.split(" ");
         StringBuilder sb = new StringBuilder();
@@ -91,18 +426,43 @@ public class Detect {
         return (" " + normalized + " ").contains(" " + key + " ");
     }
 
+    /**
+     * Categoria provavel do nome/descricao: servico conhecido primeiro;
+     * senao palavra-chave generica PT/EN (palavra inteira, sem substring,
+     * para "MAXIMA" nao virar streaming); incerto continua "Outros".
+     */
     public static String guessCategory(String name) {
         String n = normalize(name);
-        if (n.matches(".*(NETFLIX|CRUNCHYROLL|YOUTUBE|DISNEY|HBO|MAX|"
-                + "GLOBOPLAY|PARAMOUNT|PRIME).*")) return "Streaming";
-        if (n.matches(".*(SPOTIFY|DEEZER|APPLE MUSIC|YOUTUBE MUSIC).*"))
+        String[] k = knownFor(n);
+        if (k != null) return k[2];
+        if (hasWord(n, "STREAMING", "CINEMA", "FILME", "FILMES", "MOVIE",
+                "MOVIES", "SERIES", "TV", "VIDEO", "VIDEOS"))
+            return "Streaming";
+        if (hasWord(n, "MUSICA", "MUSIC", "MUSICAL", "PODCAST", "AUDIO"))
             return "Música";
-        if (n.matches(".*(XBOX|GAME PASS|PLAYSTATION|STEAM|EPIC|NUUVEM|"
-                + "NINTENDO).*")) return "Jogos";
-        if (n.matches(".*(GOOGLE ONE|ICLOUD|DROPBOX|MICROSOFT|CHATGPT|"
-                + "OPENAI).*")) return "Nuvem e apps";
-        if (n.matches(".*(IFOOD|UBER).*")) return "Outros";
+        if (hasWord(n, "JOGO", "JOGOS", "GAME", "GAMES", "GAMING"))
+            return "Jogos";
+        if (hasWord(n, "ACADEMIA", "GYM", "FITNESS", "YOGA", "PILATES",
+                "SAUDE", "HEALTH", "MEDITACAO", "MEDITATION", "TERAPIA",
+                "THERAPY", "CLINICA", "CROSSFIT", "RUNNING"))
+            return "Saúde";
+        if (hasWord(n, "CURSO", "CURSOS", "ESCOLA", "COURSE", "COURSES",
+                "SCHOOL", "AULA", "AULAS", "IDIOMAS", "LANGUAGE", "LIVRO",
+                "LIVROS", "BOOK", "BOOKS", "LEITURA", "READING", "ESTUDO",
+                "STUDY", "FACULDADE", "UNIVERSIDADE", "COLLEGE"))
+            return "Educação";
+        if (hasWord(n, "TRABALHO", "OFFICE", "ESCRITORIO", "PRODUTIVIDADE",
+                "PRODUCTIVITY", "PLANILHA"))
+            return "Produtividade";
+        if (hasWord(n, "NUVEM", "CLOUD", "BACKUP", "VPN", "ANTIVIRUS",
+                "ARMAZENAMENTO", "STORAGE", "IA", "AI"))
+            return "Nuvem e apps";
         return "Outros";
+    }
+
+    private static boolean hasWord(String normalized, String... words) {
+        for (String w : words) if (containsWord(normalized, w)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------ extrato OFX
@@ -302,8 +662,14 @@ public class Detect {
     public static List<Suggestion> findRecurring(List<Txn> txns, long today) {
         Map<String, List<Txn>> groups = new LinkedHashMap<>();
         for (Txn t : txns) {
-            String key = normalize(t.description);
-            if (key.length() < 3) continue;
+            // servico conhecido agrupa pelo nome canonico: variantes de
+            // descritor ("PAG*SPOTIFY", "SPOTIFYAB", "EBANX*SPOTIFY")
+            // sao a mesma cobranca recorrente
+            String normalized = normalize(t.description);
+            String[] known = knownFor(normalized);
+            String key = known != null
+                    ? "K:" + normalize(known[1]) : normalized;
+            if (known == null && key.length() < 3) continue;
             groups.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
         }
         List<Suggestion> out = new ArrayList<>();
@@ -340,7 +706,10 @@ public class Detect {
             s.priceCents = last.cents;
             s.cycle = cycle;
             s.occurrences = group.size();
-            s.category = guessCategory(s.name);
+            // categoria pelo descritor original ("HBO MAX" -> Streaming)
+            // e nao so pelo nome bonito ("Max" sozinho seria ambiguo)
+            String[] known = knownFor(normalize(last.description));
+            s.category = known != null ? known[2] : guessCategory(s.name);
             int anchor = Sub.ymd(last.day)[2];
             long next = Sub.advance(last.day, cycle, anchor);
             while (next < today) next = Sub.advance(next, cycle, anchor);
@@ -369,8 +738,10 @@ public class Detect {
     /** Sugestao ja existe na lista? (nome parecido ou mesmo valor+nome) */
     public static boolean alreadyTracked(Suggestion s, List<Sub> subs) {
         String sn = normalize(s.name);
+        if (sn.isEmpty()) return false;
         for (Sub sub : subs) {
             String n = normalize(sub.name);
+            if (n.isEmpty()) continue;
             if (n.equals(sn) || n.contains(sn) || sn.contains(n))
                 return true;
         }
@@ -387,10 +758,13 @@ public class Detect {
             "assinatura", "debito automatico", "pix enviado",
             "pix automatico", "foi debitado", "debito realizado",
             "pagamento de", "foi cobrado", "renovacao", "renovada",
+            "pagamento confirmado", "compra confirmada", "foi pago",
+            "debito em conta", "cobranca realizada",
             "purchase approved", "payment approved", "payment made",
-            "subscription", "auto debit", "automatic payment",
-            "was charged", "charge of", "renewal", "renewed",
-            "recurring payment", "debit card purchase"};
+            "payment confirmed", "purchase confirmed", "you paid",
+            "charged to", "subscription", "auto debit",
+            "automatic payment", "was charged", "charge of", "renewal",
+            "renewed", "recurring payment", "debit card purchase"};
     private static final String[] IGNORE_WORDS = {
             "codigo", "verificacao", "token", "senha", "limite",
             "fatura fechou", "vencimento da fatura", "saldo",
@@ -398,12 +772,18 @@ public class Detect {
             // aviso de cobranca futura nao e cobranca feita
             "agendado", "agendada", "programado", "programada",
             "sera cobrado", "sera debitado", "vai ser debitado",
-            "lembrete",
+            "sera renovada", "proxima cobranca", "lembrete",
+            // propaganda e cobranca que nao aconteceu
+            "cupom", "sorteio", "propaganda", "publicidade",
+            "recusada", "recusado", "negada", "negado", "falhou",
+            "periodo de teste termina", "teste gratis termina",
             "verification code", "security code", "one-time code",
-            "password", "credit limit", "statement closed",
-            "balance", "received", "deposit", "refund", "chargeback",
-            "scheduled", "will be charged", "will be debited",
-            "upcoming charge", "reminder"};
+            "otp", "auth code", "password", "credit limit",
+            "statement closed", "balance", "received", "deposit",
+            "refund", "chargeback", "scheduled", "will be charged",
+            "will be debited", "will be renewed", "renews on",
+            "upcoming charge", "next charge", "reminder", "coupon",
+            "declined", "payment failed", "trial ends"};
 
     /**
      * Extrai cobranca do texto de uma notificacao bancaria.
@@ -431,11 +811,13 @@ public class Detect {
     private static String merchantFromText(String full, String low) {
         // servico conhecido citado em qualquer lugar do texto vence:
         // "sua assinatura do Crunchyroll foi renovada" -> Crunchyroll,
-        // mesmo com "Google Play" no titulo
+        // mesmo com "Google Play" no titulo. Plataforma ("P") nao vence
+        // e chave ambigua ("E", ex.: MAX/MEGA/MONDAY) nao casa solta no
+        // texto: ela so vale como descritor inteiro, via marcador abaixo
+        // ("compra aprovada em MAX" -> Max).
         String n = normalize(full);
         for (String[] k : KNOWN)
-            if (!k[0].equals("GOOGLE") && !k[0].equals("APPLE")
-                    && containsWord(n, k[0])) return k[1];
+            if (k[3].isEmpty() && containsWord(n, k[0])) return k[1];
         // padroes comuns: "em NETFLIX", "para Spotify", "no estabelecimento X"
         String[] markers = {"estabelecimento ", "merchant ", " em ",
                 " para ", " no ", " na ", " at ", " to ", ": "};
@@ -444,8 +826,11 @@ public class Detect {
             if (at < 0) continue;
             String tail = full.substring(at + marker.length())
                     .replaceAll("(?i)r\\$.*$", "")
-                    .replaceAll("[.\\n].*$", "").trim();
-            if (tail.length() >= 3 && tail.length() <= 40
+                    .replaceAll("[.\\n].*$", "")
+                    .replaceAll("(?i)\\s+(foi|was|via|no cartao|na conta|"
+                            + "on your card|using)\\b.*$", "")
+                    .trim();
+            if (tail.length() >= 2 && tail.length() <= 40
                     && !tail.matches(".*\\d{4,}.*"))
                 return prettyName(tail);
         }
@@ -460,7 +845,7 @@ public class Detect {
         for (Sub s : subs) {
             if (s.status != Sub.ACTIVE) continue;
             String n = normalize(s.name);
-            boolean nameMatch = !merchant.isEmpty()
+            boolean nameMatch = !merchant.isEmpty() && !n.isEmpty()
                     && (merchant.contains(n) || n.contains(merchant));
             boolean priceMatch = Math.abs(s.priceCents - charge.cents)
                     <= Math.max(100, s.priceCents / 10);

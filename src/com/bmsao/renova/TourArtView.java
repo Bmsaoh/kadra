@@ -14,7 +14,8 @@ import android.view.animation.DecelerateInterpolator;
  * Ilustracao animada de cada passo do tour, desenhada em Canvas
  * (sem imagens, sem emojis). O progresso vai de 0 a 1 e cada
  * desenho se monta: orcamento enche, historico aparece,
- * calendario marca os dias, grafico sobe e o escudo se fecha.
+ * calendario marca os dias, grafico sobe, a divisao se reparte
+ * e o escudo se fecha.
  */
 public class TourArtView extends View {
 
@@ -137,6 +138,7 @@ public class TourArtView extends View {
             case 1: drawAdd(cx, cy); break;
             case 2: drawCalendar(cx, cy); break;
             case 3: drawInsights(cx, cy); break;
+            case 4: drawYourWay(cx, cy); break;
             default: drawShield(cx, cy); break;
         }
     }
@@ -384,7 +386,75 @@ public class TourArtView extends View {
         paint.setAlpha(255);
     }
 
-    /** Passo 5: escudo de privacidade com backup. */
+    /** Passo 5: divisao entre pessoas, pausa e CSV. */
+    private void drawYourWay(float cx, float cy) {
+        // tres pessoas dividindo: circulos com inicial generica
+        int[] colors = {ACCENT, BARS[1], MINT};
+        for (int i = 0; i < 3; i++) {
+            float in = seg(0.1f + i * 0.15f, 0.55f + i * 0.15f);
+            if (in <= 0f) continue;
+            float x = cx + dp((i - 1) * 74);
+            float y = cy - dp(52) + dp(20) * (1f - in);
+            paint.setAlpha((int) (255 * in));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(colors[i]);
+            canvas.drawCircle(x, y, dp(30) * (0.7f + 0.3f * in), paint);
+            // cabeca e ombros simples, sem emoji
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(x, y - dp(8), dp(9), paint);
+            canvas.drawArc(new RectF(x - dp(15), y + dp(2),
+                    x + dp(15), y + dp(26)), 180, 180, true, paint);
+            paint.setAlpha(255);
+        }
+        // barra do valor repartida em tres partes iguais
+        float split = seg(0.4f, 0.85f);
+        if (split > 0f) {
+            float barW = dp(222) * split;
+            float l = cx - dp(111);
+            float t = cy + dp(2);
+            for (int i = 0; i < 3; i++) {
+                float segW = barW / 3f;
+                roundRect(l + i * segW + dp(2), t,
+                        l + (i + 1) * segW - dp(2), t + dp(16),
+                        dp(8), colors[i]);
+            }
+        }
+        // pausa e CSV em cartoes abaixo
+        float cards = seg(0.55f, 0.95f);
+        if (cards > 0f) {
+            paint.setAlpha((int) (255 * cards));
+            float y = cy + dp(44) + dp(14) * (1f - cards);
+            roundRect(cx - dp(111), y, cx - dp(8), y + dp(56),
+                    dp(16), SURFACE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1.5f));
+            paint.setColor(BORDER);
+            canvas.drawRoundRect(new RectF(cx - dp(111), y,
+                    cx - dp(8), y + dp(56)), dp(16), dp(16), paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(AMBER);
+            roundRect(cx - dp(76), y + dp(15), cx - dp(64),
+                    y + dp(41), dp(4), AMBER);
+            roundRect(cx - dp(54), y + dp(15), cx - dp(42),
+                    y + dp(41), dp(4), AMBER);
+            roundRect(cx + dp(8), y, cx + dp(111), y + dp(56),
+                    dp(16), SURFACE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(BORDER);
+            canvas.drawRoundRect(new RectF(cx + dp(8), y,
+                    cx + dp(111), y + dp(56)), dp(16), dp(16), paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(MINT);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(dp(16));
+            paint.setFakeBoldText(true);
+            canvas.drawText("CSV", cx + dp(59), y + dp(35), paint);
+            paint.setFakeBoldText(false);
+            paint.setAlpha(255);
+        }
+    }
+
+    /** Passo 6: escudo de privacidade com backup. */
     private void drawShield(float cx, float cy) {
         float in = seg(0f, 0.5f);
         canvas.save();

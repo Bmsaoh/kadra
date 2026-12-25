@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silhueta do K para icones tematicos (Android 13+); o sistema
+     aplica a cor. Mesma geometria do icone colorido. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="432" android:viewportHeight="432">
+    <path android:fillColor="#000000"
+        android:pathData="M140,125 L187,125 L187,205 L245,125 L301,125 L223,225 L308,339 L250,339 L187,254 L187,339 L140,339 Z" />
+</vector>

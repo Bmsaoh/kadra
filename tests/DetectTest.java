@@ -167,6 +167,237 @@ public class DetectTest {
         check("nubank e banco", Detect.isBankPackage("com.nu.production"));
         check("whatsapp nao e banco", !Detect.isBankPackage("com.whatsapp"));
 
+        // ---- dicionario ampliado: descritor -> nome + categoria
+        // (valores e textos ficticios; servicos sao nomes publicos)
+        String[][] knownCases = {
+                {"PAG*NETFLIX.COM", "Netflix", "Streaming"},
+                {"PAYPAL *DISNEYPLUS", "Disney+", "Streaming"},
+                {"Disney +", "Disney+", "Streaming"},
+                {"Paramount+", "Paramount+", "Streaming"},
+                {"GLOBOPLAY", "Globoplay", "Streaming"},
+                {"CLARO TV+", "Claro TV+", "Streaming"},
+                {"VIVO PLAY", "Vivo Play", "Streaming"},
+                {"SKY PLUS", "Sky+", "Streaming"},
+                {"STAR PLUS", "Star+", "Streaming"},
+                {"TWITCH", "Twitch", "Streaming"},
+                {"DAZN", "DAZN", "Streaming"},
+                {"TELECINE", "Telecine", "Streaming"},
+                {"APPLE TV+", "Apple TV+", "Streaming"},
+                {"YOUTUBE", "YouTube Premium", "Streaming"},
+                {"GOOGLE *YOUTUBE", "YouTube Premium", "Streaming"},
+                {"HBO MAX", "Max", "Streaming"},
+                {"MAX.COM", "Max", "Streaming"},
+                {"AMZN PRIME", "Amazon Prime", "Streaming"},
+                {"EBANX*SPOTIFY", "Spotify", "Música"},
+                {"  spotify   premium ", "Spotify", "Música"},
+                {"APPLE MUSIC", "Apple Music", "Música"},
+                {"YOUTUBE MUSIC", "YouTube Music", "Música"},
+                {"AMAZON MUSIC", "Amazon Music", "Música"},
+                {"Claro Música", "Claro Música", "Música"},
+                {"TIDAL", "Tidal", "Música"},
+                {"SOUNDCLOUD", "SoundCloud", "Música"},
+                {"MSFT *XBOX", "Game Pass", "Jogos"},
+                {"PLAYSTATION PLUS", "PlayStation Plus", "Jogos"},
+                {"NINTENDO SWITCH ONLINE", "Nintendo Switch Online", "Jogos"},
+                {"EA PLAY", "EA Play", "Jogos"},
+                {"GEFORCE NOW", "GeForce NOW", "Jogos"},
+                {"STEAM", "Steam", "Jogos"},
+                {"EPIC GAMES", "Epic Games", "Jogos"},
+                {"CHESS.COM", "Chess.com", "Jogos"},
+                {"GOOGLE ONE", "Google One", "Nuvem e apps"},
+                {"GOOGLE PLAY", "Google Play", "Nuvem e apps"},
+                {"GOOGLE", "Google", "Nuvem e apps"},
+                {"APPLE.COM/BILL", "Apple", "Nuvem e apps"},
+                {"ICLOUD+", "iCloud+", "Nuvem e apps"},
+                {"DROPBOX", "Dropbox", "Nuvem e apps"},
+                {"NORDVPN", "NordVPN", "Nuvem e apps"},
+                {"CHATGPT", "ChatGPT", "Nuvem e apps"},
+                {"ANTHROPIC", "Claude", "Nuvem e apps"},
+                {"1PASSWORD", "1Password", "Nuvem e apps"},
+                {"MEGA", "MEGA", "Nuvem e apps"},
+                {"MICROSOFT 365", "Microsoft 365", "Produtividade"},
+                {"MICROSOFT", "Microsoft", "Nuvem e apps"},
+                {"ADOBE CREATIVE CLOUD", "Adobe Creative Cloud",
+                        "Produtividade"},
+                {"CANVA PRO", "Canva", "Produtividade"},
+                {"NOTION", "Notion", "Produtividade"},
+                {"GITHUB", "GitHub", "Produtividade"},
+                {"ZOOM.US", "Zoom", "Produtividade"},
+                {"MONDAY.COM", "Monday.com", "Produtividade"},
+                {"WELLHUB", "Wellhub", "Saúde"},
+                {"SMARTFIT", "Smart Fit", "Saúde"},
+                {"STRAVA", "Strava", "Saúde"},
+                {"HEADSPACE", "Headspace", "Saúde"},
+                {"CALM", "Calm", "Saúde"},
+                {"DUOLINGO", "Duolingo", "Educação"},
+                {"ALURA", "Alura", "Educação"},
+                {"AUDIBLE", "Audible", "Educação"},
+                {"KINDLE UNLIMITED", "Kindle Unlimited", "Educação"},
+                {"HOTMART", "Hotmart", "Educação"},
+                {"RAPPI", "Rappi", "Outros"},
+                {"UBER EATS", "Uber Eats", "Outros"},
+                {"MERCADO LIVRE", "Mercado Livre", "Outros"},
+                {"AMAZON", "Amazon", "Outros"},
+                {"99 TECNOLOGIA", "99", "Outros"},
+                // ambiguo/incerto continua generico, sem chutar servico
+                {"MAXIMA MODA", "Maxima Moda", "Outros"},
+                {"MEGA PROMOCAO", "Mega Promocao", "Outros"},
+                {"EPICENTRO", "Epicentro", "Outros"},
+                {"LOJA TESTE", "Loja Teste", "Outros"},
+                {"PAYPAL", "Assinatura", "Outros"},
+                {"EBANX", "Assinatura", "Outros"}};
+        for (String[] kc : knownCases)
+            check("conhecido " + kc[0],
+                    Detect.prettyName(kc[0]).equals(kc[1])
+                            && Detect.guessCategory(kc[0]).equals(kc[2]));
+
+        // categoria por palavra-chave generica PT/EN
+        check("categoria academia", Detect.guessCategory("Academia Central")
+                .equals("Saúde"));
+        check("categoria curso", Detect.guessCategory("Curso de Inglês")
+                .equals("Educação"));
+        check("categoria music app", Detect.guessCategory("Music App")
+                .equals("Música"));
+        check("categoria cinema", Detect.guessCategory("Cinema Casa")
+                .equals("Streaming"));
+        check("categoria game club", Detect.guessCategory("Game Club")
+                .equals("Jogos"));
+        check("categoria cloud backup",
+                Detect.guessCategory("Cloud Backup").equals("Nuvem e apps"));
+        check("categoria escritorio",
+                Detect.guessCategory("Escritório Virtual")
+                        .equals("Produtividade"));
+        check("categoria desconhecida",
+                Detect.guessCategory("Loja Teste").equals("Outros"));
+
+        // ---- extrato: variantes de descritor agrupam no mesmo servico
+        String variantes = "Data;Descricao;Valor\n"
+                + "07/10/2026;PAG*SPOTIFY;-22,90\n"
+                + "07/11/2026;SPOTIFYAB;-22,90\n"
+                + "07/12/2026;EBANX*SPOTIFY;-22,90\n"
+                + "09/10/2026;HBO MAX;-27,90\n"
+                + "09/11/2026;MAX.COM;-27,90\n"
+                + "09/12/2026;HBOMAX;-27,90\n"
+                + "12/11/2026;99;-15,00\n"
+                + "12/12/2026;99;-15,00\n";
+        List<Detect.Suggestion> varSugg =
+                Detect.findRecurring(Detect.parseStatement(variantes), today);
+        check("variantes agrupam 3 servicos", varSugg.size() == 3);
+        check("variantes spotify", varSugg.stream().anyMatch(
+                s -> s.name.equals("Spotify") && s.occurrences == 3
+                        && s.category.equals("Música")));
+        check("variantes max streaming", varSugg.stream().anyMatch(
+                s -> s.name.equals("Max") && s.occurrences == 3
+                        && s.category.equals("Streaming")));
+        check("variantes 99", varSugg.stream().anyMatch(
+                s -> s.name.equals("99") && s.occurrences == 2
+                        && s.category.equals("Outros")));
+
+        // ---- extrato: varios servicos com categoria, um generico
+        String varios = "Data;Descricao;Valor\n"
+                + "05/11/2026;PAG*DISNEYPLUS;-33,90\n"
+                + "05/12/2026;PAG*DISNEYPLUS;-33,90\n"
+                + "06/11/2026;DUOLINGO;-27,50\n"
+                + "06/12/2026;DUOLINGO;-27,50\n"
+                + "08/11/2026;WELLHUB;-89,90\n"
+                + "08/12/2026;WELLHUB;-89,90\n"
+                + "10/11/2026;NOTION;-44,00\n"
+                + "10/12/2026;NOTION;-44,00\n"
+                + "11/11/2026;DROPBOX;-39,00\n"
+                + "11/12/2026;DROPBOX;-39,00\n"
+                + "13/11/2026;LOJA TESTE;-18,00\n"
+                + "13/12/2026;LOJA TESTE;-18,00\n";
+        List<Detect.Suggestion> variosSugg =
+                Detect.findRecurring(Detect.parseStatement(varios), today);
+        check("varios servicos detectados", variosSugg.size() == 6);
+        check("varios disney streaming", variosSugg.stream().anyMatch(
+                s -> s.name.equals("Disney+")
+                        && s.category.equals("Streaming")));
+        check("varios duolingo educacao", variosSugg.stream().anyMatch(
+                s -> s.name.equals("Duolingo")
+                        && s.category.equals("Educação")));
+        check("varios wellhub saude", variosSugg.stream().anyMatch(
+                s -> s.name.equals("Wellhub") && s.category.equals("Saúde")));
+        check("varios notion produtividade", variosSugg.stream().anyMatch(
+                s -> s.name.equals("Notion")
+                        && s.category.equals("Produtividade")));
+        check("varios dropbox nuvem", variosSugg.stream().anyMatch(
+                s -> s.name.equals("Dropbox")
+                        && s.category.equals("Nuvem e apps")));
+        check("varios generico continua generico",
+                variosSugg.stream().anyMatch(s -> s.name.equals("Loja Teste")
+                        && s.category.equals("Outros")));
+
+        // ---- notificacao: servicos novos reconhecidos
+        Detect.Charge cDisney = Detect.parseNotification("Compra aprovada",
+                "Compra de R$ 33,90 em PAG*DISNEYPLUS aprovada no cartao");
+        check("notif disney descritor", cDisney != null
+                && cDisney.merchant.equals("Disney+")
+                && Detect.guessCategory(cDisney.merchant)
+                        .equals("Streaming"));
+        Detect.Charge cDuo = Detect.parseNotification("Banco",
+                "Assinatura renovada: pagamento aprovado de R$ 27,50 "
+                        + "para Duolingo");
+        check("notif duolingo", cDuo != null
+                && cDuo.merchant.equals("Duolingo")
+                && Detect.guessCategory(cDuo.merchant).equals("Educação"));
+        Detect.Charge cDrop = Detect.parseNotification("Bank",
+                "Your subscription was renewed: payment approved "
+                        + "for Dropbox R$ 39.00");
+        check("notif dropbox en", cDrop != null
+                && cDrop.merchant.equals("Dropbox")
+                && Detect.guessCategory(cDrop.merchant)
+                        .equals("Nuvem e apps"));
+        Detect.Charge cMax = Detect.parseNotification("Compra aprovada",
+                "Compra de R$ 27,90 em MAX aprovada no cartao");
+        check("notif max descritor inteiro", cMax != null
+                && cMax.merchant.equals("Max"));
+        Detect.Charge cMonday = Detect.parseNotification("Banco",
+                "Pagamento aprovado: reuniao monday R$ 10,00");
+        check("notif monday ambiguo nao vira servico", cMonday != null
+                && !cMonday.merchant.equals("Monday.com"));
+        Detect.Charge cLoja = Detect.parseNotification("Compra aprovada",
+                "Compra de R$ 42,50 em LOJA TESTE aprovada no cartao");
+        check("notif desconhecida continua generica", cLoja != null
+                && cLoja.merchant.equals("Loja Teste")
+                && Detect.guessCategory(cLoja.merchant).equals("Outros"));
+        Detect.Charge cApple = Detect.parseNotification("Pix enviado",
+                "Voce enviou um Pix de R$ 19,90 para Apple");
+        Sub unica = new Sub();
+        unica.name = "Servico Teste";
+        unica.priceCents = 1990;
+        unica.status = Sub.ACTIVE;
+        check("pix apple casa unica pelo valor",
+                Detect.matchCharge(cApple, List.of(unica, netflix)) == unica);
+
+        // ---- notificacao: negativos nao afrouxam
+        check("otp com servico ignorado", Detect.parseNotification("Banco",
+                "Codigo de verificacao Netflix: 123456. "
+                        + "Compra aprovada R$ 39,90") == null);
+        check("saldo com servico ignorado", Detect.parseNotification("Banco",
+                "Seu saldo e R$ 100,00. Assinatura Spotify ativa") == null);
+        check("cupom ignorado", Detect.parseNotification("Oferta",
+                "Cupom de desconto: assinatura Netflix por R$ 9,90")
+                == null);
+        check("proxima cobranca ignorada", Detect.parseNotification("Banco",
+                "Proxima cobranca: Netflix R$ 39,90 em 3 dias") == null);
+        check("recusada ignorada", Detect.parseNotification("Banco",
+                "Assinatura Netflix recusada: R$ 39,90") == null);
+        check("coupon en ignorado", Detect.parseNotification("Offer",
+                "Coupon: subscription discount R$ 10.00") == null);
+        check("declined en ignorado", Detect.parseNotification("Bank",
+                "Subscription declined: Netflix R$ 39.90") == null);
+        check("trial ends en ignorado", Detect.parseNotification("Bank",
+                "Your free trial ends soon: subscription R$ 19.90")
+                == null);
+
+        // nome que normaliza vazio nao casa com tudo
+        Sub vazio = new Sub();
+        vazio.name = "BR";
+        vazio.status = Sub.ACTIVE;
+        check("ja cadastrada nome vazio nao casa",
+                !Detect.alreadyTracked(ns, List.of(vazio)));
+
         // ---- valores
         check("parseAmount br", Detect.parseAmountCents("-1.234,56") == -123456);
         check("parseAmount us", Detect.parseAmountCents("-39.90") == -3990);
