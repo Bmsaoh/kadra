@@ -12,8 +12,9 @@
 
 [![Download APK](https://img.shields.io/badge/Download%20APK-Android%208.0%2B-8B5CF6?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Bmsaoh/renova/releases/latest)
 
-[Features](#features) · [Automation](#how-automation-works) ·
-[Privacy](#privacy) · [Install](#install) · [Build](#build)
+[Website](https://bmsaoh.github.io/renova/) · [Features](#features) ·
+[Automation](#how-automation-works) · [Privacy](#privacy) ·
+[Install](#install) · [Build](#build)
 
 </div>
 
@@ -22,7 +23,7 @@
 Android subscription manager: know how much you pay per month, when each
 charge is due and get reminded beforehand — with free automatic charge
 detection, no account, no server and optional backup to Google Drive,
-OneDrive or Dropbox. A ~157 KB APK in pure Java, no third-party libraries
+OneDrive or Dropbox. A ~161 KB APK in pure Java, no third-party libraries
 and no native code: one APK for every architecture.
 
 <div align="center">
@@ -42,7 +43,7 @@ and no native code: one APK for every architecture.
 | **History** | Marking as paid advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) and can be undone; add, edit or delete past payments, grouped by year, with price change |
 | **Reminders and widget** | Notification at 9 a.m., on the day or 1, 3 or 7 days before, with buttons to mark as paid, snooze 3 hours or remind tomorrow, alert 2 days before a free trial ends; widget with the next three charges and monthly total; long-press launcher shortcuts (new subscription, summary, next charge) and a possible-duplicate warning when adding |
 | **Automation** | Bank-notification reader + OFX/CSV statement import with recurrence detection, without connecting a bank account |
-| **Backup** | Export and import as JSON (merge or replace), or a backup file in your cloud through the Android picker, with auto-save and restore when switching phones |
+| **Backup** | Export and import as JSON (merge or replace), or a backup file in your cloud through the Android picker, with auto-save and restore when switching phones; CSV report of subscriptions and payments for spreadsheets |
 | **Updates** | New-version checker against GitHub releases (can be turned off), showing what's new and downloading/installing from the app or the browser |
 | **Appearance and language** | Light, dark or system theme; Portuguese and English throughout the app, following the Android language or your choice in Settings |
 | **Extras** | Share a summary as text or image, optional biometric lock, animated 5-step first-run tour and haptic animations |
@@ -116,7 +117,7 @@ bash build.sh
 
 Produces `Renova.apk` signed with a debug key (`.debug.keystore`, created on
 first build and kept out of the repository). The pure logic is tested
-directly on the JVM — 336 tests, also run in
+directly on the JVM — 350 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push.
 

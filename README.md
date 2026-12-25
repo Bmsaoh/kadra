@@ -12,8 +12,9 @@
 
 [![Baixar APK](https://img.shields.io/badge/Baixar%20APK-Android%208.0%2B-8B5CF6?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Bmsaoh/renova/releases/latest)
 
-[Funcionalidades](#funcionalidades) · [Automação](#como-a-automação-funciona) ·
-[Privacidade](#privacidade) · [Instalação](#instalação) · [Compilar](#compilar)
+[Site](https://bmsaoh.github.io/renova/) · [Funcionalidades](#funcionalidades) ·
+[Automação](#como-a-automação-funciona) · [Privacidade](#privacidade) ·
+[Instalação](#instalação) · [Compilar](#compilar)
 
 </div>
 
@@ -22,7 +23,7 @@
 App Android de gerenciamento de assinaturas: saiba quanto você paga por mês,
 quando cada cobrança vence e seja avisado antes — com detecção automática
 gratuita de cobranças, sem conta, sem servidor e com backup opcional no
-Google Drive, OneDrive ou Dropbox. APK de ~157 KB, Java puro, sem bibliotecas
+Google Drive, OneDrive ou Dropbox. APK de ~161 KB, Java puro, sem bibliotecas
 de terceiros e sem código nativo: um único APK para todas as arquiteturas.
 
 <div align="center">
@@ -42,7 +43,7 @@ de terceiros e sem código nativo: um único APK para todas as arquiteturas.
 | **Histórico** | Marcar como paga avança um ciclo mantendo o dia âncora (31/jan → 28/fev → 31/mar) e pode ser desfeito; registre, edite ou exclua pagamentos anteriores, agrupados por ano, com variação de preço |
 | **Lembretes e widget** | Notificação às 9h, no dia ou 1, 3 ou 7 dias antes, com botões para marcar como paga, adiar 3 horas ou lembrar amanhã, alerta 2 dias antes do fim do teste grátis; widget com as próximas três cobranças e o total do mês; atalhos ao segurar o ícone (nova assinatura, resumo, próxima cobrança) e aviso de possível duplicada ao cadastrar |
 | **Automação** | Leitor de notificações bancárias + importação de extrato OFX/CSV com detecção de recorrência, sem conectar conta bancária |
-| **Backup** | Exportar e importar em JSON (juntar ou substituir), ou arquivo de backup na sua nuvem pelo seletor do Android, com salvamento automático e restauração ao trocar de aparelho |
+| **Backup** | Exportar e importar em JSON (juntar ou substituir), ou arquivo de backup na sua nuvem pelo seletor do Android, com salvamento automático e restauração ao trocar de aparelho; relatório CSV de assinaturas e pagamentos para planilha |
 | **Atualizações** | Verificador de novas versões nas releases do GitHub (desligável), mostrando as novidades e baixando/instalando direto pelo app ou pelo navegador |
 | **Aparência e idioma** | Tema claro, escuro ou do sistema; português e inglês no app inteiro, seguindo o idioma do Android ou o escolhido em Ajustes |
 | **Extras** | Compartilhar resumo como texto ou imagem, bloqueio opcional por biometria, tour inicial animado de 5 passos e animações com háptica |
@@ -118,7 +119,7 @@ bash build.sh
 
 Gera `Renova.apk` assinado com chave de debug (`.debug.keystore`, criada na
 primeira compilação e fora do repositório). A lógica pura é testada direto na
-JVM — 336 testes, rodados também no
+JVM — 350 testes, rodados também no
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) a cada push.
 
 Histórico de versões em [CHANGELOG.md](CHANGELOG.md). Quer ajudar? Veja
