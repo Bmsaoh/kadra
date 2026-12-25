@@ -47,5 +47,5 @@ jobs:
       - name: Publicar APK como artefato
         uses: actions/upload-artifact@v4
         with:
-          name: Renova-apk
-          path: Renova.apk
+          name: Kadra-apk
+          path: Kadra.apk
