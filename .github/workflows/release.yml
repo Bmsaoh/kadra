@@ -30,7 +30,7 @@ jobs:
 
       - name: Testes de logica
         run: |
-          javac -encoding UTF-8 -d /tmp/renova-test \
+          javac -encoding UTF-8 -d /tmp/kadra-test \
             src/com/bmsao/renova/I18n.java \
             src/com/bmsao/renova/Sub.java \
             src/com/bmsao/renova/Detect.java \
@@ -38,12 +38,12 @@ jobs:
             src/com/bmsao/renova/Cloud.java \
             src/com/bmsao/renova/Update.java \
             tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java tests/UpdateTest.java tests/I18nTest.java
-          java -cp /tmp/renova-test SubTest
-          java -cp /tmp/renova-test DetectTest
-          java -cp /tmp/renova-test TourTest
-          java -cp /tmp/renova-test CloudTest
-          java -cp /tmp/renova-test I18nTest
-          java -cp /tmp/renova-test UpdateTest
+          java -cp /tmp/kadra-test SubTest
+          java -cp /tmp/kadra-test DetectTest
+          java -cp /tmp/kadra-test TourTest
+          java -cp /tmp/kadra-test CloudTest
+          java -cp /tmp/kadra-test I18nTest
+          java -cp /tmp/kadra-test UpdateTest
 
       - name: Chave de assinatura fixa
         env:
