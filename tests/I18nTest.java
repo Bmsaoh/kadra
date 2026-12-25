@@ -173,8 +173,8 @@ public class I18nTest {
                 I18n.tr("Limpar busca e filtros")
                         .equals("Clear search and filters"));
         check("sobre versao EN",
-                I18n.tr("Versão 1.19.0 · Feito por Bmsao")
-                        .equals("Version 1.19.0 · Made by Bmsao"));
+                I18n.tr("Versão 1.19.1 · Feito por Bmsao")
+                        .equals("Version 1.19.1 · Made by Bmsao"));
         check("sobre site EN",
                 I18n.tr("Site do Kadra").equals("Kadra website"));
         check("horario EN consistente",

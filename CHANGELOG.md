@@ -5,6 +5,14 @@ para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.19.1] — 2026-12-25
+
+### Corrigido
+
+- O ícone novo do Kadra não tinha ido na 1.19.0: o app já se
+  chamava Kadra, mas o ícone no launcher continuava o antigo.
+  Agora o K aparece de verdade.
+
 ## [1.19.0] — 2026-12-25
 
 ### Alterado

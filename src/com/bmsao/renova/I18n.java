@@ -349,7 +349,7 @@ public final class I18n {
         put("Foto personalizada", "Custom photo");
         put("Gasto mensal por categoria", "Monthly spending by category");
         put("Gerenciamento de assinaturas sem conta e sem servidor. Seus dados ficam no aparelho, a menos que você ative um backup.", "Subscription management with no account and no server. Your data stays on your device unless you enable a backup.");
-        put("Versão 1.19.0 · Feito por Bmsao", "Version 1.19.0 · Made by Bmsao");
+        put("Versão 1.19.1 · Feito por Bmsao", "Version 1.19.1 · Made by Bmsao");
         put("Código aberto, licença MIT. A única coisa que usa internet é verificar se há versão nova; nenhum dado seu é enviado.", "Open source, MIT license. The only thing that uses the internet is checking for a new version; none of your data is sent.");
         put("Site do Kadra", "Kadra website");
         put("Código no GitHub", "Code on GitHub");

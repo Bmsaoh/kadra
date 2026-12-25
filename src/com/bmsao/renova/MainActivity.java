@@ -3420,7 +3420,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(7, "Tour inicial",
                 "Rever a apresentação"));
         content.addView(settingsEntry(9, "Sobre",
-                "Kadra v1.19.0 · Bmsao"));
+                "Kadra v1.19.1 · Bmsao"));
     }
 
 // Titulo discreto de grupo nos Ajustes; nao e clicavel.
@@ -4564,7 +4564,7 @@ public class MainActivity extends Activity {
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(14), 0, 0, 0);
         titles.addView(text("Kadra", 22, TEXT, true));
-        titles.addView(text("Versão 1.19.0 · Feito por Bmsao",
+        titles.addView(text("Versão 1.19.1 · Feito por Bmsao",
                 14, MUTED, false));
         head.addView(titles, weight(1));
         card.addView(head);
