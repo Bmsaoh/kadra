@@ -1,13 +1,13 @@
-# Contribuindo com o Renova
+# Contribuindo com o Kadra
 
-Obrigado pelo interesse! O Renova é um projeto pequeno e direto — dá para
+Obrigado pelo interesse! O Kadra é um projeto pequeno e direto — dá para
 entender o código inteiro numa tarde. Este guia resume como ele funciona e o
 que observar ao propor mudanças.
 
 ## Antes de começar
 
 - **Bug ou cobrança não detectada?** Abra uma
-  [issue](https://github.com/Bmsaoh/renova/issues/new/choose). Para detecção,
+  [issue](https://github.com/Bmsaoh/kadra/issues/new/choose). Para detecção,
   o texto da notificação do banco (ou um trecho do extrato) ajuda muito —
   remova valores ou dados que você não queira expor.
 - **Ideia nova?** Abra uma issue contando o problema que ela resolve antes de
@@ -24,22 +24,22 @@ Pré-requisitos: JDK 17 e Android SDK com `platforms;android-34` e
 ```bash
 export JAVA_HOME=/caminho/do/jdk17
 export ANDROID_SDK_ROOT=/caminho/do/android-sdk
-bash build.sh        # gera o Renova.apk
+bash build.sh        # gera o Kadra.apk
 ```
 
 A lógica pura (`Sub.java` e `Detect.java`) não depende do Android e tem 99
 testes rodando direto na JVM. Rode antes de enviar qualquer mudança:
 
 ```bash
-javac -encoding UTF-8 -d /tmp/renova-test \
+javac -encoding UTF-8 -d /tmp/kadra-test \
   src/com/bmsao/renova/Sub.java src/com/bmsao/renova/Detect.java \
   src/com/bmsao/renova/Tour.java \
   src/com/bmsao/renova/Cloud.java \
   tests/SubTest.java tests/DetectTest.java tests/TourTest.java tests/CloudTest.java
-java -cp /tmp/renova-test SubTest
-java -cp /tmp/renova-test DetectTest
-java -cp /tmp/renova-test TourTest
-java -cp /tmp/renova-test CloudTest
+java -cp /tmp/kadra-test SubTest
+java -cp /tmp/kadra-test DetectTest
+java -cp /tmp/kadra-test TourTest
+java -cp /tmp/kadra-test CloudTest
 ```
 
 Mudou a lógica? Adicione ou ajuste os testes correspondentes. O CI roda os

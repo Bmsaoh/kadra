@@ -1,5 +1,5 @@
 name: Sugerir uma melhoria
-description: Uma ideia para o Renova ficar melhor
+description: Uma ideia para o Kadra ficar melhor
 title: "[Ideia] "
 labels: ["enhancement"]
 body:
@@ -15,7 +15,7 @@ body:
     attributes:
       label: Como você imagina que funcionaria?
       description: >-
-        Descreva a ideia. Lembre que o Renova é offline, sem conta bancária
+        Descreva a ideia. Lembre que o Kadra é offline, sem conta bancária
         conectada e sem serviços pagos — ideias dentro disso têm muito mais
         chance de entrar.
     validations:

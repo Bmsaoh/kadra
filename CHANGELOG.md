@@ -280,7 +280,7 @@ e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/
 ## [1.6.0] — 2026-12-21
 
 Primeira versão publicada nas
-[Releases](https://github.com/Bmsaoh/renova/releases/tag/v1.6.0), com APK
+[Releases](https://github.com/Bmsaoh/kadra/releases/tag/v1.6.0), com APK
 para baixar e instalar (Android 8.0+).
 
 ### Adicionado
@@ -317,4 +317,4 @@ para baixar e instalar (Android 8.0+).
   lembretes de vencimento, aba de resumo, backup JSON e funcionamento
   totalmente offline, sem internet e sem servidor.
 
-[1.6.0]: https://github.com/Bmsaoh/renova/releases/tag/v1.6.0
+[1.6.0]: https://github.com/Bmsaoh/kadra/releases/tag/v1.6.0
