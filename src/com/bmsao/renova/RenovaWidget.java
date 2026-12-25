@@ -38,6 +38,37 @@ public class RenovaWidget extends AppWidgetProvider {
         int[] ids = manager.getAppWidgetIds(
                 new ComponentName(ctx, RenovaWidget.class));
         for (int id : ids) updateOne(ctx, manager, id);
+        int[] compactIds = manager.getAppWidgetIds(
+                new ComponentName(ctx, RenovaWidgetCompact.class));
+        for (int id : compactIds) updateCompactOne(ctx, manager, id);
+    }
+
+    /** Widget compacto: proxima cobranca + total por mes. */
+    static void updateCompactOne(Context ctx, AppWidgetManager manager,
+                                 int id) {
+        Store.applyLanguage(ctx);
+        List<Sub> subs = new Store(ctx).load();
+        long today = Sub.today();
+        Sub next = Sub.nextDue(subs, today);
+        RemoteViews views = new RemoteViews(ctx.getPackageName(),
+                R.layout.widget_renova_compact);
+        views.setOnClickPendingIntent(R.id.widget_compact_root,
+                openIntent(ctx, next == null ? -1 : next.id));
+        String[] lines = Sub.widgetCompactLines(subs, today);
+        views.setTextViewText(R.id.widget_compact_title, lines[0]);
+        views.setTextViewText(R.id.widget_compact_value, lines[1]);
+        views.setViewVisibility(R.id.widget_compact_value,
+                lines[1].isEmpty() ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.widget_compact_detail, lines[2]);
+        views.setTextViewText(R.id.widget_compact_footer, lines[3]);
+        if (next != null) {
+            long d = next.daysUntil(today);
+            views.setTextColor(R.id.widget_compact_detail,
+                    d < 0 ? Color.parseColor("#EF4444")
+                    : d <= 3 ? Color.parseColor("#F59E0B")
+                    : Color.parseColor("#9AA6B5"));
+        }
+        manager.updateAppWidget(id, views);
     }
 
     private static PendingIntent openIntent(Context ctx, long subId) {

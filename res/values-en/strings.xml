@@ -9,4 +9,5 @@
     <string name="shortcut_summary_long">See your spending summary</string>
     <string name="shortcut_next">Next charge</string>
     <string name="shortcut_next_long">See the next charge</string>
+    <string name="widget_compact_description">Next charge and monthly total, compact</string>
 </resources>

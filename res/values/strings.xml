@@ -9,4 +9,5 @@
     <string name="shortcut_summary_long">Ver o resumo de gastos</string>
     <string name="shortcut_next">Próxima cobrança</string>
     <string name="shortcut_next_long">Ver a próxima cobrança</string>
+    <string name="widget_compact_description">Próxima cobrança e total por mês, compacto</string>
 </resources>

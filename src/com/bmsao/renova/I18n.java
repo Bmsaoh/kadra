@@ -271,6 +271,33 @@ public final class I18n {
         put("Cadastrar mesmo assim", "Add it anyway");
         pat("Você já tem \u201c{0}\u201d cadastrada, {1}. Quer cadastrar outra mesmo assim?",
                 "You already have \u201c{0}\u201d saved, {1}. Add another one anyway?");
+        put("Dividir com quantas pessoas", "Split with how many people");
+        put("Ex.: 2 (1 = só você)", "E.g. 2 (1 = just you)");
+        put("Os totais usam a sua parte do valor.", "Totals use your share of the price.");
+        put("Reajuste programado (opcional)", "Scheduled price change (optional)");
+        put("Novo valor, ex.: 34,90", "New price, e.g. 34.90");
+        put("Escolher a data do reajuste", "Choose the price change date");
+        pat("A partir de {0}", "From {0}");
+        put("Deixe o novo valor vazio para não programar reajuste. Avisamos 3 dias antes.", "Leave the new price empty for no scheduled change. We warn you 3 days before.");
+        put("Dividir com quantas pessoas? Use de 1 a 100.", "Split with how many people? Use 1 to 100.");
+        put("Informe o novo valor e a data do reajuste.", "Enter the new price and the change date.");
+        pat("Sobe para {0} em {1}", "Goes up to {0} on {1}");
+        pat("Pausada até {0}", "Paused until {0}");
+        pat("Dividida com {0}", "Split with {0}");
+        pat("Dividida com {0} pessoas: sua parte é {1}", "Split with {0} people: your share is {1}");
+        pat("Pausa acabando: {0}", "Pause ending: {0}");
+        pat("Você pausou até {0}. Quer reativar a assinatura?", "You paused it until {0}. Reactivate the subscription?");
+        put("Manter pausada", "Keep paused");
+        pat("Pausar {0}", "Pause {0}");
+        put("Pausada, ela sai dos totais e dos lembretes. Com data de retorno, o Renova pergunta na data se você quer reativar — nunca reativa sozinho.", "While paused, it leaves your totals and reminders. With a return date, Renova asks on that date whether to reactivate — it never reactivates on its own.");
+        put("Pausar até uma data", "Pause until a date");
+        put("Pausar sem data", "Pause with no date");
+        pat("{0} pausada até {1}.", "{0} paused until {1}.");
+        put("Lembretes", "Reminders");
+        put("Resumo mensal e avisos", "Monthly summary and alerts");
+        put("No dia 1º de cada mês, às 9h, o Renova pode avisar quanto você pagou em assinaturas no mês anterior e como isso compara com o mês retrasado.", "On the 1st of each month at 9 AM, Renova can tell you how much you paid in subscriptions last month and how it compares with the month before.");
+        put("Resumo mensal por notificação", "Monthly summary notification");
+        put("Ligado", "On");
         put("Nenhuma cobrança próxima por aqui. Cadastre uma assinatura para começar.",
                 "No upcoming charges here. Add a subscription to get started.");
         put("Dá para mudar depois nas configurações do Android.", "You can change this later in the Android settings.");
@@ -394,6 +421,7 @@ public final class I18n {
         put("Não confirmado. O bloqueio continua desligado.", "Not confirmed. The lock is still off.");
         put("Não confirmado. O bloqueio continua ligado.", "Not confirmed. The lock is still on.");
         put("Não confirmado. Toque em Desbloquear para tentar de novo.", "Not confirmed. Tap Unlock to try again.");
+        put("Não consegui abrir o seletor de arquivos.", "Couldn't open the file picker.");
         put("Não consegui abrir as configurações do Android.", "Couldn't open the Android settings.");
         put("Não consegui abrir as configurações. Você pode baixar pelo navegador.", "Couldn't open settings. You can download it in your browser.");
         put("Não consegui abrir o instalador do Android. Você pode baixar pelo navegador.", "Couldn't open the Android installer. You can download it in your browser.");
@@ -405,6 +433,7 @@ public final class I18n {
         put("Não consegui ler essa imagem.", "I could not read that image.");
         put("Não consegui ler o backup desse arquivo. Ele ainda existe na nuvem?", "I could not read the backup from that file. Does it still exist in the cloud?");
         put("Não consegui ler transações desse arquivo. Use um extrato OFX ou CSV do seu banco.", "I could not read transactions from that file. Use an OFX or CSV statement from your bank.");
+        put("Não consegui salvar o relatório CSV.", "Couldn't save the CSV report.");
         put("Não consegui salvar a imagem na galeria.", "Couldn't save the image to the gallery.");
         put("Não consegui salvar a imagem.", "I could not save the image.");
         put("Não consegui verificar agora. Confira a conexão e tente de novo.", "Couldn't check right now. Check your connection and try again.");
@@ -431,6 +460,7 @@ public final class I18n {
         put("PRÓXIMA COBRANÇA", "NEXT CHARGE");
         put("Pagamento anterior registrado.", "Past payment recorded.");
         pat("Pagamento desfeito. Próxima cobrança em {0}.", "Payment undone. Next charge on {0}.");
+        put("Pagamentos (CSV)", "Payments (CSV)");
         put("Pagamentos nos últimos 12 meses", "Payments in the last 12 months");
         put("Pagamentos registrados", "Payments recorded");
         put("Para atualizar pelo app, o Android precisa da sua permissão para o Renova instalar apps. Ative \"Permitir desta fonte\" e volte: o download continua sozinho.", "To update in the app, Android needs your permission for Renova to install apps. Turn on \"Allow from this source\" and come back: the download resumes on its own.");
@@ -467,8 +497,17 @@ public final class I18n {
         put("Quanto vai sair", "How much is going out");
         put("Quer fazer um tour rápido, de menos de um minuto, para conhecer o Renova?", "Want a quick tour, under a minute, to get to know Renova?");
         put("Raio", "Bolt");
+        put("Assinaturas (CSV)", "Subscriptions (CSV)");
+        put("Assinaturas e pagamentos em planilha", "Subscriptions and payments as a spreadsheet");
+        put("Ainda não há assinaturas para exportar.", "There are no subscriptions to export yet.");
+        put("Ainda não há pagamentos no histórico para exportar.", "There are no payments in the history to export yet.");
+        put("Exportação cancelada.", "Export cancelled.");
+        put("Salve um arquivo CSV para abrir em planilha. O de assinaturas traz nome, valor, ciclo, próxima cobrança, categoria, forma de pagamento, status e totais; o de pagamentos traz cada pagamento do histórico, com data e valor. Suas notas não entram.", "Save a CSV file to open in a spreadsheet. The subscriptions one includes name, price, cycle, next charge, category, payment method, status and totals; the payments one includes every payment in the history, with date and amount. Your notes are not included.");
         put("Reativar", "Reactivate");
         put("Receba lembretes e veja as cobranças no calendário. Ao marcar como paga, a próxima data avança sem perder o dia certo.", "Get reminders and see charges on the calendar. When you mark one as paid, the next date moves forward without losing the right day.");
+        put("Relatório CSV", "CSV report");
+        pat("Relatório exportado com {0} assinatura(s).", "Report exported with {0} subscription(s).");
+        pat("Relatório exportado com {0} pagamento(s).", "Report exported with {0} payment(s).");
         put("Registrar pagamento", "Record payment");
         put("Registrar pagamento anterior", "Record a past payment");
         put("Registre pagamentos anteriores no histórico de uma assinatura para o gráfico ganhar forma. Pagamentos antigos sem lançamento detalhado não entram.", "Record past payments in a subscription's history to bring the chart to life. Older payments without a detailed entry aren't included.");

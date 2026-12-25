@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
     private static final int REQ_CLOUD_OPEN = 107;
     private static final int REQ_KEYGUARD = 108;
     private static final int REQ_SHARE_IMAGE = 109;
+    private static final int REQ_CSV_SUBS = 110;
+    private static final int REQ_CSV_PAYMENTS = 111;
     private boolean entranceDone;
     private double lastMonthlyShown = -1;
     private Sub pendingDraft;
@@ -131,6 +133,8 @@ public class MainActivity extends Activity {
     private Runnable authFailure;
     private TextView lockStatus;
     private byte[] pendingShareImage;
+    private String pendingCsv;
+    private int pendingCsvCount;
     // Atualizacao conhecida (release mais nova ja vista na checagem).
     private String knownUpdateTag;
     private String knownUpdateUrl;
@@ -152,7 +156,7 @@ public class MainActivity extends Activity {
         store = new Store(this);
         applyLanguage();
         applyTheme();
-        subs = store.load();
+        loadSubs();
         Reminders.ensureChannel(this);
         Reminders.rescheduleAll(this, subs);
         RenovaWidget.updateAll(this);
@@ -169,7 +173,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        subs = store.load();
+        loadSubs();
         if (!unlocked) return;
         showMain();
         handleOpenIntent(intent);
@@ -186,7 +190,7 @@ public class MainActivity extends Activity {
         // Marcar como paga pela notificacao muda os dados fora da tela.
         if (store != null && unlocked && !formOpen && !tourOpen
                 && !historyOpen) {
-            subs = store.load();
+            loadSubs();
             showMain();
         }
         if (awaitingInstallPermission && unlocked) {
@@ -232,6 +236,13 @@ public class MainActivity extends Activity {
                 else toast("Nenhuma cobrança próxima por aqui. "
                         + "Cadastre uma assinatura para começar.");
             }
+            return true;
+        }
+        if (intent.getBooleanExtra(Reminders.EXTRA_OPEN_SUMMARY, false)) {
+            intent.removeExtra(Reminders.EXTRA_OPEN_SUMMARY);
+            tab = 1;
+            settingsPage = -1;
+            showMain();
             return true;
         }
         long subId = intent.getLongExtra(Reminders.EXTRA_OPEN_SUB_ID, -1);
@@ -293,7 +304,50 @@ public class MainActivity extends Activity {
             // Atalho ja levou a pessoa a uma tela: nao interromper com
             // o convite do tour nesta abertura.
             if (!shortcutHandled) maybeAskTour();
+            maybeOfferPauseReturn();
             maybeCheckUpdate();
+        }
+    }
+
+    private boolean pauseOfferShown;
+
+    /** Pausa com data vencida: oferece reativar ao abrir (uma vez). */
+    private void maybeOfferPauseReturn() {
+        if (pauseOfferShown) return;
+        for (Sub s : subs) {
+            if (!s.pauseReturnDue(Sub.today())) continue;
+            pauseOfferShown = true;
+            LinearLayout shell = dialogShell();
+            shell.addView(text("Pausa acabando: " + s.name, 20, TEXT, true));
+            gap(shell, 8);
+            shell.addView(text("Você pausou até "
+                    + Sub.dateLabel(s.pausedUntilDay)
+                    + ". Quer reativar a assinatura?", 15, MUTED, false));
+            gap(shell, 18);
+            final AlertDialog[] holder = new AlertDialog[1];
+            Button reactivate = button("Reativar", ACCENT, Color.WHITE);
+            reactivate.setLayoutParams(matchWrap());
+            reactivate.setOnClickListener(v -> {
+                s.reactivate(Sub.today());
+                persist();
+                dismissAnimated(holder[0]);
+                toast(s.name + " reativada.");
+                showMain();
+            });
+            shell.addView(reactivate);
+            gap(shell, 10);
+            Button keep = button("Manter pausada", SURFACE2, TEXT);
+            keep.setLayoutParams(matchWrap());
+            keep.setOnClickListener(v -> {
+                s.pausedUntilDay = -1;
+                persist();
+                dismissAnimated(holder[0]);
+                showMain();
+            });
+            shell.addView(keep);
+            holder[0] = styledDialog(scrollableDialogContent(shell));
+            holder[0].show();
+            return;
         }
     }
 
@@ -361,6 +415,16 @@ public class MainActivity extends Activity {
         box.setButtonTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{ACCENT, MUTED}));
+    }
+
+    /** Carrega e aplica reajustes programados cuja data chegou. */
+    private void loadSubs() {
+        subs = store.load();
+        if (Sub.applyScheduledPrices(subs, Sub.today()) > 0) {
+            store.save(subs);
+            Reminders.rescheduleAll(this, subs);
+            RenovaWidget.updateAll(this);
+        }
     }
 
     private void persist() {
@@ -458,6 +522,8 @@ public class MainActivity extends Activity {
         t.setBackground(selected ? rounded(ACCENT, 999)
                 : roundedStroke(SURFACE, 999, BORDER));
         t.setPadding(dp(16), dp(10), dp(16), dp(10));
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, 0, dp(8), 0);
@@ -501,6 +567,8 @@ public class MainActivity extends Activity {
         e.setBackground(roundedStroke(SURFACE, 16, BORDER));
         e.setPadding(dp(16), dp(14), dp(16), dp(14));
         e.setLayoutParams(matchWrap());
+        e.setMinHeight(dp(52));
+        e.setContentDescription(I18n.tr(hint));
         return e;
     }
 
@@ -708,6 +776,8 @@ public class MainActivity extends Activity {
             final int idx = i;
             TextView t = chip(tabNames[i], tab == i);
             t.setTextSize(15);
+            t.setContentDescription(I18n.tr(tabNames[i])
+                    + (tab == i ? I18n.t(", selecionado", ", selected") : ""));
             t.setOnClickListener(v -> { tab = idx; settingsPage = -1; showMain(); });
             tabs.addView(t);
         }
@@ -796,7 +866,8 @@ public class MainActivity extends Activity {
             LinearLayout nright = new LinearLayout(this);
             nright.setOrientation(LinearLayout.VERTICAL);
             nright.setGravity(Gravity.END);
-            TextView nprice = text(Sub.money(next.priceCents), 22, TEXT, true);
+            TextView nprice = text(Sub.money(next.shareOf(
+                    next.priceOn(next.nextChargeDay))), 22, TEXT, true);
             nprice.setGravity(Gravity.END);
             nright.addView(nprice);
             TextView ndue = text(Sub.dueLabel(d), 13,
@@ -901,7 +972,11 @@ public class MainActivity extends Activity {
         middle.setPadding(dp(12), 0, dp(8), 0);
         String badges = "";
         if (s.trial) badges += " · Teste grátis";
-        if (s.status == Sub.PAUSED) badges += " · Pausada";
+        if (s.status == Sub.PAUSED && s.pausedUntilDay >= 0)
+            badges += " · Pausada até " + Sub.dateLabel(s.pausedUntilDay);
+        else if (s.status == Sub.PAUSED) badges += " · Pausada";
+        if (s.splitPeople > 1)
+            badges += " · Dividida com " + s.splitPeople;
         if (s.status == Sub.CANCELLED) badges += " · Cancelada";
         middle.addView(text(s.name + badges, 17, TEXT, true));
         middle.addView(text(s.category + " · " + s.payment, 13, MUTED, false));
@@ -910,7 +985,7 @@ public class MainActivity extends Activity {
         LinearLayout priceBox = new LinearLayout(this);
         priceBox.setOrientation(LinearLayout.VERTICAL);
         priceBox.setGravity(Gravity.END);
-        TextView price = text(Sub.money(s.priceCents), 17, TEXT, true);
+        TextView price = text(Sub.money(s.shareCents()), 17, TEXT, true);
         price.setGravity(Gravity.END);
         priceBox.addView(price);
         TextView suffix = text(Sub.CYCLE_SUFFIX[s.cycle].replace("/", "por "),
@@ -924,7 +999,10 @@ public class MainActivity extends Activity {
         long d = s.daysUntil(today);
         String dueText;
         int dueColor;
-        if (s.status != Sub.ACTIVE) {
+        if (s.status == Sub.PAUSED && s.pausedUntilDay >= 0) {
+            dueText = "Pausada até " + Sub.dateLabel(s.pausedUntilDay);
+            dueColor = AMBER;
+        } else if (s.status != Sub.ACTIVE) {
             dueText = "Próxima cobrança seria em " + Sub.dateLabel(s.nextChargeDay);
             dueColor = MUTED;
         } else {
@@ -937,6 +1015,13 @@ public class MainActivity extends Activity {
             dueColor = d < 0 ? RED : d <= 3 ? AMBER : MUTED;
         }
         c.addView(text(dueText, 14, dueColor, d <= 3 && s.status == Sub.ACTIVE));
+        if (s.hasScheduledPrice() && s.status == Sub.ACTIVE) {
+            gap(c, 4);
+            c.addView(text("Sobe para "
+                    + Sub.money(s.shareOf(s.scheduledPriceCents))
+                    + " em " + Sub.dateLabel(s.scheduledPriceDay),
+                    13, AMBER, true));
+        }
 
         if (s.status == Sub.ACTIVE) {
             gap(c, 10);
@@ -954,6 +1039,8 @@ public class MainActivity extends Activity {
         }
 
         pressable(c);
+        c.setContentDescription(I18n.tr(s.name) + ". "
+                + I18n.tr(dueText));
         c.setOnClickListener(v -> { dialogOrigin = v; showDetail(s); });
         c.setOnLongClickListener(v -> { dialogOrigin = v; showActions(s); return true; });
         return c;
@@ -1040,7 +1127,7 @@ public class MainActivity extends Activity {
         line.addView(text(label, 14, MUTED, false), weight(1));
         TextView v = text(value, 15, valueColor, true);
         v.setGravity(Gravity.END);
-        line.addView(v);
+        line.addView(v, weight(1));
         return line;
     }
 
@@ -1077,11 +1164,23 @@ public class MainActivity extends Activity {
         if (s.cycle != Sub.MONTHLY)
             shell.addView(text("Equivale a " + Sub.moneyRounded(s.monthlyCents())
                     + " por mês", 14, MUTED, false));
+        if (s.splitPeople > 1)
+            shell.addView(text("Dividida com " + s.splitPeople
+                    + " pessoas: sua parte é "
+                    + Sub.money(s.shareCents())
+                    + Sub.CYCLE_SUFFIX[s.cycle], 14, MINT, true));
+        if (s.hasScheduledPrice())
+            shell.addView(text("Sobe para "
+                    + Sub.money(s.shareOf(s.scheduledPriceCents))
+                    + " em " + Sub.dateLabel(s.scheduledPriceDay),
+                    14, AMBER, true));
 
         gap(shell, 14);
         shell.addView(divider());
         long d = s.daysUntil(today);
         String status = Sub.STATUS_NAMES[s.status] + (s.trial ? " · teste grátis" : "");
+        if (s.status == Sub.PAUSED && s.pausedUntilDay >= 0)
+            status += " · até " + Sub.dateLabel(s.pausedUntilDay);
         shell.addView(infoRow("Status", status,
                 s.status == Sub.ACTIVE ? MINT : AMBER));
         shell.addView(infoRow("Próxima cobrança",
@@ -1617,17 +1716,16 @@ public class MainActivity extends Activity {
                         showForm(s, null, null);
                         break;
                     case "Pausar":
-                        s.status = Sub.PAUSED;
-                        persist(); showMain();
-                        toast(s.name + " pausada.");
+                        showPauseOptions(s);
                         break;
                     case "Reativar":
-                        s.status = Sub.ACTIVE;
+                        s.reactivate(Sub.today());
                         persist(); showMain();
                         toast(s.name + " reativada.");
                         break;
                     case "Cancelar assinatura":
                         s.status = Sub.CANCELLED;
+                        s.pausedUntilDay = -1;
                         persist(); showMain();
                         toast(s.name + " cancelada. Ela sai dos totais.");
                         break;
@@ -1655,6 +1753,55 @@ public class MainActivity extends Activity {
             gap(shell, 8);
         }
         holder[0] = styledDialog(shell);
+        holder[0].show();
+    }
+
+    /** Pausar sem data ou ate uma data de retorno escolhida. */
+    private void showPauseOptions(Sub s) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Pausar " + s.name, 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("Pausada, ela sai dos totais e dos "
+                + "lembretes. Com data de retorno, o Renova pergunta "
+                + "na data se você quer reativar — nunca reativa "
+                + "sozinho.", 15, MUTED, false));
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button until = button("Pausar até uma data", ACCENT, Color.WHITE);
+        until.setLayoutParams(matchWrap());
+        until.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            long base = Sub.today() + 30;
+            int[] pp = Sub.ymd(base);
+            new DatePickerDialog(this, dialogTheme(),
+                    (view, year, month, dayOfMonth) -> {
+                        s.status = Sub.PAUSED;
+                        s.pausedUntilDay =
+                                Sub.epochDay(year, month + 1, dayOfMonth);
+                        persist(); showMain();
+                        toast(s.name + " pausada até "
+                                + Sub.dateLabel(s.pausedUntilDay) + ".");
+                    }, pp[0], pp[1] - 1, pp[2]).show();
+        });
+        shell.addView(until);
+        gap(shell, 10);
+        Button noDate = button("Pausar sem data", SURFACE2, TEXT);
+        noDate.setLayoutParams(matchWrap());
+        noDate.setOnClickListener(v -> {
+            s.status = Sub.PAUSED;
+            s.pausedUntilDay = -1;
+            persist();
+            dismissAnimated(holder[0]);
+            showMain();
+            toast(s.name + " pausada.");
+        });
+        shell.addView(noDate);
+        gap(shell, 10);
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setLayoutParams(matchWrap());
+        back.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(back);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
         holder[0].show();
     }
 
@@ -1789,6 +1936,45 @@ public class MainActivity extends Activity {
         trialBox.setPadding(0, dp(12), 0, 0);
         form.addView(trialBox);
 
+        form.addView(label("Dividir com quantas pessoas"));
+        EditText splitInput = input("Ex.: 2 (1 = só você)",
+                InputType.TYPE_CLASS_NUMBER);
+        splitInput.setText(String.valueOf(Math.max(1, draft.splitPeople)));
+        form.addView(splitInput);
+        form.addView(text("Os totais usam a sua parte do valor.",
+                13, MUTED, false));
+
+        form.addView(label("Reajuste programado (opcional)"));
+        EditText scheduledInput = input("Novo valor, ex.: 34,90",
+                InputType.TYPE_CLASS_NUMBER
+                        | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (draft.hasScheduledPrice())
+            scheduledInput.setText(
+                    moneyInputText(draft.scheduledPriceCents));
+        form.addView(scheduledInput);
+        gap(form, 8);
+        final long[] scheduledDay = {draft.scheduledPriceDay};
+        Button scheduledDate = button(scheduledDay[0] >= 0
+                ? "A partir de " + Sub.dateLabel(scheduledDay[0])
+                : "Escolher a data do reajuste", SURFACE2, TEXT);
+        scheduledDate.setLayoutParams(matchWrap());
+        scheduledDate.setOnClickListener(v -> {
+            long baseDay = scheduledDay[0] >= 0
+                    ? scheduledDay[0] : Sub.today() + 30;
+            int[] pp = Sub.ymd(baseDay);
+            new DatePickerDialog(this, dialogTheme(),
+                    (view, year, month, dayOfMonth) -> {
+                        scheduledDay[0] =
+                                Sub.epochDay(year, month + 1, dayOfMonth);
+                        scheduledDate.setText("A partir de "
+                                + Sub.dateLabel(scheduledDay[0]));
+                    }, pp[0], pp[1] - 1, pp[2]).show();
+        });
+        form.addView(scheduledDate);
+        form.addView(text("Deixe o novo valor vazio para não "
+                + "programar reajuste. Avisamos 3 dias antes.",
+                13, MUTED, false));
+
         form.addView(label("Categoria"));
         LinearLayout catRow = new LinearLayout(this);
         catRow.setOrientation(LinearLayout.VERTICAL);
@@ -1854,7 +2040,7 @@ public class MainActivity extends Activity {
                 if (draft.colorIndex == i) circle.setStroke(dp(3),
                         lightTheme ? TEXT : Color.WHITE);
                 dot.setBackground(circle);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
                 dot.setLayoutParams(lp);
                 dot.setClickable(true);
                 dot.setOnClickListener(v -> {
@@ -1937,6 +2123,8 @@ public class MainActivity extends Activity {
                             && draft.iconPreset == idx)
                         cell.setBackground(roundedStroke(SURFACE2, 16, MINT));
                     cell.setClickable(true);
+                    cell.setContentDescription(
+                            I18n.tr(IconView.PRESET_NAMES[idx]));
                     cell.setOnClickListener(v -> {
                         draft.iconKind = IconView.KIND_PRESET;
                         draft.iconPreset = idx;
@@ -1969,6 +2157,19 @@ public class MainActivity extends Activity {
             draft.reminderDays =
                     reminderValues[reminderSpinner.getSelectedItemPosition()];
             draft.notes = notesInput.getText().toString();
+            try {
+                draft.splitPeople = Integer.parseInt(
+                        splitInput.getText().toString().trim());
+            } catch (Exception ignored) { draft.splitPeople = 1; }
+            long sched = Sub.parseMoney(
+                    scheduledInput.getText().toString());
+            if (sched >= 0 && scheduledDay[0] >= 0) {
+                draft.scheduledPriceCents = sched;
+                draft.scheduledPriceDay = scheduledDay[0];
+            } else {
+                draft.scheduledPriceCents = -1;
+                draft.scheduledPriceDay = -1;
+            }
         };
 
         if (existing != null) {
@@ -2009,6 +2210,32 @@ public class MainActivity extends Activity {
             draft.reminderDays =
                     reminderValues[reminderSpinner.getSelectedItemPosition()];
             draft.notes = notesInput.getText().toString().trim();
+            int split = 1;
+            try {
+                split = Integer.parseInt(
+                        splitInput.getText().toString().trim());
+            } catch (Exception ignored) { }
+            if (split < 1 || split > 100) {
+                toast("Dividir com quantas pessoas? Use de 1 a 100.");
+                splitInput.requestFocus();
+                return;
+            }
+            draft.splitPeople = split;
+            String schedText = scheduledInput.getText().toString().trim();
+            if (schedText.isEmpty()) {
+                draft.scheduledPriceCents = -1;
+                draft.scheduledPriceDay = -1;
+            } else {
+                long sched = Sub.parseMoney(schedText);
+                if (sched < 0 || scheduledDay[0] < 0) {
+                    toast("Informe o novo valor e a data do reajuste.");
+                    scheduledInput.requestFocus();
+                    return;
+                }
+                draft.scheduledPriceCents = sched;
+                draft.scheduledPriceDay = scheduledDay[0];
+            }
+            if (draft.status != Sub.PAUSED) draft.pausedUntilDay = -1;
             // Cadastro novo com nome parecido: so avisa, nunca bloqueia.
             // Quem paga duas da mesma confirma e cadastra mesmo assim.
             if (existing == null) {
@@ -2921,6 +3148,8 @@ public class MainActivity extends Activity {
                 case 4: content.addView(automationCard()); break;
                 case 5: content.addView(cloudCard()); break;
                 case 6: content.addView(backupFileCard()); break;
+                case 11: content.addView(csvCard()); break;
+                case 12: content.addView(remindersCard()); break;
                 case 7: content.addView(tourCard()); break;
                 case 8: content.addView(updateCard()); break;
                 default: content.addView(aboutCard()); break;
@@ -2942,12 +3171,17 @@ public class MainActivity extends Activity {
                 "Arquivo no Drive, OneDrive ou Dropbox"));
         content.addView(settingsEntry(6, "Backup em arquivo",
                 "Exportar e importar"));
+        content.addView(settingsEntry(12, "Lembretes",
+                "Resumo mensal e avisos",
+                store.monthlySummaryEnabled() ? "Ligado" : "Desligado"));
+        content.addView(settingsEntry(11, "Relatório CSV",
+                "Assinaturas e pagamentos em planilha"));
         content.addView(settingsEntry(7, "Tour inicial",
                 "Rever a apresentação"));
         content.addView(settingsEntry(8, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(9, "Sobre",
-                "Renova v1.17.1 · Bmsao"));
+                "Renova v1.18.0 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -2974,12 +3208,37 @@ public class MainActivity extends Activity {
             line.addView(text(">", 20, MUTED, true));
         }
         card.addView(line);
-        card.setContentDescription(title + ". " + subtitle
-                + (value == null ? "" : ". " + value));
+        card.setContentDescription(I18n.tr(title) + ". "
+                + I18n.tr(subtitle)
+                + (value == null ? "" : ". " + I18n.tr(value)));
         card.setOnClickListener(v -> { settingsPage = page; showMain(); });
         return card;
     }
 
+
+    private LinearLayout remindersCard() {
+        LinearLayout card = card();
+        card.addView(text("Lembretes", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("No dia 1º de cada mês, às 9h, o Renova "
+                + "pode avisar quanto você pagou em assinaturas no "
+                + "mês anterior e como isso compara com o mês "
+                + "retrasado.", 14, MUTED, false));
+        gap(card, 16);
+        CheckBox monthlyBox = new CheckBox(this);
+        monthlyBox.setText(I18n.tr("Resumo mensal por notificação"));
+        styleCheckBox(monthlyBox);
+        monthlyBox.setTextSize(15);
+        monthlyBox.setMinHeight(dp(52));
+        monthlyBox.setChecked(store.monthlySummaryEnabled());
+        monthlyBox.setOnCheckedChangeListener((v, checked) -> {
+            store.setMonthlySummaryEnabled(checked);
+            Reminders.rescheduleAll(this, subs);
+            if (checked) maybeAskNotificationPermission();
+        });
+        card.addView(monthlyBox);
+        return card;
+    }
 
     // ------------------------------------------------------------ tema
 
@@ -4045,7 +4304,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.17.1", 18, TEXT, true));
+        card.addView(text("Renova v1.18.0", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
@@ -4087,6 +4346,59 @@ public class MainActivity extends Activity {
         backup.addView(backupRow);
         return backup;
 
+    }
+
+
+    private LinearLayout csvCard() {
+        LinearLayout card = card();
+        card.addView(text("Relatório CSV", 18, TEXT, true));
+        gap(card, 6);
+        card.addView(text("Salve um arquivo CSV para abrir em planilha. "
+                + "O de assinaturas traz nome, valor, ciclo, próxima "
+                + "cobrança, categoria, forma de pagamento, status e "
+                + "totais; o de pagamentos traz cada pagamento do "
+                + "histórico, com data e valor. Suas notas não entram.",
+                14, MUTED, false));
+        gap(card, 14);
+        Button subsBtn = button("Assinaturas (CSV)", ACCENT, Color.WHITE);
+        subsBtn.setLayoutParams(matchWrap());
+        subsBtn.setOnClickListener(v -> exportCsv(false));
+        card.addView(subsBtn);
+        gap(card, 10);
+        Button payBtn = button("Pagamentos (CSV)", SURFACE2, TEXT);
+        payBtn.setLayoutParams(matchWrap());
+        payBtn.setOnClickListener(v -> exportCsv(true));
+        card.addView(payBtn);
+        return card;
+    }
+
+    private void exportCsv(boolean payments) {
+        int count = payments ? Sub.detailedPaymentsCount(subs)
+                : subs.size();
+        if (count == 0) {
+            toast(payments
+                    ? "Ainda não há pagamentos no histórico para exportar."
+                    : "Ainda não há assinaturas para exportar.");
+            return;
+        }
+        pendingCsv = payments ? Sub.paymentsCsv(subs)
+                : Sub.subscriptionsCsv(subs);
+        pendingCsvCount = count;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/csv");
+        intent.putExtra(Intent.EXTRA_TITLE, I18n.isEnglish()
+                ? (payments ? "renova-payments.csv"
+                        : "renova-subscriptions.csv")
+                : (payments ? "renova-pagamentos.csv"
+                        : "renova-assinaturas.csv"));
+        try {
+            startActivityForResult(intent,
+                    payments ? REQ_CSV_PAYMENTS : REQ_CSV_SUBS);
+        } catch (Exception e) {
+            pendingCsv = null;
+            toast("Não consegui abrir o seletor de arquivos.");
+        }
     }
 
     private LinearLayout tourCard() {
@@ -4788,6 +5100,40 @@ public class MainActivity extends Activity {
                             : "Não consegui salvar a imagem."));
                 }).start();
             }
+            return;
+        }
+        if (requestCode == REQ_CSV_SUBS
+                || requestCode == REQ_CSV_PAYMENTS) {
+            String csv = pendingCsv;
+            int count = pendingCsvCount;
+            pendingCsv = null;
+            pendingCsvCount = 0;
+            if (resultCode != RESULT_OK || data == null
+                    || data.getData() == null || csv == null) {
+                toast("Exportação cancelada.");
+                return;
+            }
+            Uri target = data.getData();
+            boolean payments = requestCode == REQ_CSV_PAYMENTS;
+            new Thread(() -> {
+                boolean ok;
+                try (OutputStream out = getContentResolver()
+                        .openOutputStream(target)) {
+                    if (out == null) throw new Exception("sem destino");
+                    out.write(csv.getBytes(StandardCharsets.UTF_8));
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                }
+                boolean done = ok;
+                runOnUiThread(() -> toast(done
+                        ? (payments
+                                ? "Relatório exportado com " + count
+                                        + " pagamento(s)."
+                                : "Relatório exportado com " + count
+                                        + " assinatura(s).")
+                        : "Não consegui salvar o relatório CSV."));
+            }).start();
             return;
         }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;

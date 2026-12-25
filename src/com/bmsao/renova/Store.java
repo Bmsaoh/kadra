@@ -17,6 +17,9 @@ public class Store {
     private static final String KEY_BIOMETRIC_LOCK = "biometric_lock";
     private static final String KEY_NOTIF_EXPLAINED = "notif_explained";
     private static final String KEY_LANGUAGE_MODE = "language_mode";
+    private static final String KEY_MONTHLY_SUMMARY = "monthly_summary";
+    private static final String KEY_MONTHLY_SUMMARY_SHOWN =
+            "monthly_summary_shown_month";
 
     private final SharedPreferences prefs;
 
@@ -95,6 +98,24 @@ public class Store {
                 .getLocales().get(0).getLanguage();
         I18n.setEnglish(I18n.resolveEnglish(
                 new Store(ctx).languageMode(), sys));
+    }
+
+    /** Resumo mensal por notificacao no dia 1o; ligado por padrao. */
+    public boolean monthlySummaryEnabled() {
+        return prefs.getBoolean(KEY_MONTHLY_SUMMARY, true);
+    }
+
+    public void setMonthlySummaryEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_MONTHLY_SUMMARY, enabled).apply();
+    }
+
+    /** Ultimo mes (indice absoluto) em que o resumo foi mostrado. */
+    public int monthlySummaryShownMonth() {
+        return prefs.getInt(KEY_MONTHLY_SUMMARY_SHOWN, -1);
+    }
+
+    public void setMonthlySummaryShownMonth(int monthIndex) {
+        prefs.edit().putInt(KEY_MONTHLY_SUMMARY_SHOWN, monthIndex).apply();
     }
 
     public long nextId() {

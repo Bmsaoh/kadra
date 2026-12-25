@@ -4,6 +4,34 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.18.0] — 2026-12-24
+
+### Adicionado
+
+- Reajuste programado: cadastre o novo valor e a data em que ele
+  começa a valer. O Renova avisa 3 dias antes e troca o valor
+  sozinho na data, sem mexer no histórico.
+- Resumo mensal por notificação: no dia 1º, às 9h, quanto você
+  pagou em assinaturas no mês anterior e como isso compara com o
+  mês retrasado. Dá para desligar em Ajustes → Lembretes.
+- Pausar até uma data: ao pausar, escolha uma data de retorno.
+  Na data, o Renova pergunta se quer reativar — nunca reativa
+  sozinho.
+- Dividir assinatura: informe com quantas pessoas o valor é
+  dividido e os totais passam a usar só a sua parte.
+- Relatório CSV em Ajustes: salve suas assinaturas ou os pagamentos
+  do histórico como arquivo CSV para abrir em planilha, com valores
+  prontos para somar e datas no formato ano-mês-dia. Suas notas não
+  entram no arquivo.
+- Widget compacto: uma versão menor do widget, só com a próxima
+  cobrança e o total por mês.
+
+### Melhorado
+
+- Acessibilidade: alvos de toque maiores, descrições para leitor
+  de tela e textos que acompanham a fonte grande do sistema sem
+  cortar.
+
 ## [1.17.1] — 2026-12-24
 
 ### Adicionado

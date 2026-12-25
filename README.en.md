@@ -23,7 +23,7 @@
 Android subscription manager: know how much you pay per month, when each
 charge is due and get reminded beforehand — with free automatic charge
 detection, no account, no server and optional backup to Google Drive,
-OneDrive or Dropbox. A ~161 KB APK in pure Java, no third-party libraries
+OneDrive or Dropbox. A ~173 KB APK in pure Java, no third-party libraries
 and no native code: one APK for every architecture.
 
 <div align="center">
@@ -38,10 +38,10 @@ and no native code: one APK for every architecture.
 
 | Area | What it does |
 | --- | --- |
-| **Subscriptions** | Name, price, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, notes and icon — initial letter, 20 drawn symbols or a gallery photo |
+| **Subscriptions** | Name, price, cycle (weekly to yearly), next charge, category, payment method, status, free trial, color, notes and icon — initial letter, 20 drawn symbols or a gallery photo, split with other people (totals use your share), scheduled price change with a warning 3 days before, pause until a date |
 | **Summary** | Monthly and yearly totals, upcoming charges, monthly budget with alerts, last-12-months chart, 30/60/90-day forecast, due-date calendar, most expensive subscriptions, spending by category and payment method |
 | **History** | Marking as paid advances one cycle keeping the anchor day (Jan 31 → Feb 28 → Mar 31) and can be undone; add, edit or delete past payments, grouped by year, with price change |
-| **Reminders and widget** | Notification at 9 a.m., on the day or 1, 3 or 7 days before, with buttons to mark as paid, snooze 3 hours or remind tomorrow, alert 2 days before a free trial ends; widget with the next three charges and monthly total; long-press launcher shortcuts (new subscription, summary, next charge) and a possible-duplicate warning when adding |
+| **Reminders and widget** | Notification at 9 a.m., on the day or 1, 3 or 7 days before, with buttons to mark as paid, snooze 3 hours or remind tomorrow, alert 2 days before a free trial ends, monthly summary on the 1st (can be turned off in Settings → Reminders); widgets with the next three charges or a compact next-charge one, plus monthly total; long-press launcher shortcuts (new subscription, summary, next charge) and a possible-duplicate warning when adding |
 | **Automation** | Bank-notification reader + OFX/CSV statement import with recurrence detection, without connecting a bank account |
 | **Backup** | Export and import as JSON (merge or replace), or a backup file in your cloud through the Android picker, with auto-save and restore when switching phones; CSV report of subscriptions and payments for spreadsheets |
 | **Updates** | New-version checker against GitHub releases (can be turned off), showing what's new and downloading/installing from the app or the browser |
@@ -117,7 +117,7 @@ bash build.sh
 
 Produces `Renova.apk` signed with a debug key (`.debug.keystore`, created on
 first build and kept out of the repository). The pure logic is tested
-directly on the JVM — 350 tests, also run in
+directly on the JVM — 372 tests, also run in
 [CI](https://github.com/Bmsaoh/renova/actions/workflows/build.yml) on every
 push.
 

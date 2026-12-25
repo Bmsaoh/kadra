@@ -1,3 +1,4 @@
+import com.bmsao.renova.I18n;
 import com.bmsao.renova.Sub;
 
 import java.time.LocalDate;
@@ -210,6 +211,16 @@ public class SubTest {
         check("widget proximas so ativas",
                 upcoming.stream().allMatch(s -> s.status == Sub.ACTIVE));
         check("widget limite zero", Sub.upcomingSubs(subs, 0).isEmpty());
+        String[] wc = Sub.widgetCompactLines(subs, today);
+        eq("widget compacto nome sozinho", wc[0], "Spotify");
+        eq("widget compacto valor em linha propria", wc[1], "R$ 21,90");
+        check("widget compacto detalhe curto sem ano",
+                wc[2].startsWith("Hoje") && !wc[2].contains("2026"));
+        check("widget compacto rodape curto",
+                wc[3].startsWith("Total R$") && wc[3].endsWith("/mês"));
+        String[] wcEmpty = Sub.widgetCompactLines(new ArrayList<>(), today);
+        eq("widget compacto vazio", wcEmpty[0], "Sem assinaturas");
+        eq("widget compacto vazio sem valor", wcEmpty[1], "");
 
         Sub h = new Sub();
         h.priceCents = 1990; h.cycle = Sub.MONTHLY;
@@ -539,6 +550,159 @@ public class SubTest {
         trialSub.status = Sub.CANCELLED;
         eq("trial cancelada nao alerta",
                 trialSub.trialAlertDay(trialToday, true), -1L);
+
+
+        // ---------- relatorio CSV ----------
+        Sub csvB = make(201, "Musica Livre", 2000, Sub.MONTHLY,
+                2027, 2, 10, "Música", Sub.ACTIVE);
+        csvB.payment = "Pix";
+        csvB.notes = "nota secreta ficticia";
+        csvB.recordPayment(Sub.epochDay(2027, 1, 10), 2000);
+        csvB.paymentsCount = 1;
+        csvB.totalPaidCents = 2000;
+        Sub csvA = make(202, "Cine; Casa \"Plus\"", 36000, Sub.YEARLY,
+                2027, 3, 15, "Streaming", Sub.PAUSED);
+        csvA.trial = true;
+        Sub csvC = make(203, "=Formula Ficticia", 1000, Sub.MONTHLY,
+                2027, 1, 5, "Outros", Sub.CANCELLED);
+        csvC.recordPayment(Sub.epochDay(2026, 12, 5), 1000);
+        List<Sub> csvSubs = Arrays.asList(csvB, csvA, csvC);
+
+        I18n.setEnglish(false);
+        String csvPt = Sub.subscriptionsCsv(csvSubs);
+        check("csv PT comeca com BOM", csvPt.startsWith("\uFEFF"));
+        check("csv PT cabecalho",
+                csvPt.contains("Nome;Valor;Dividir com;Sua parte;Ciclo;Valor mensal;"));
+        check("csv PT ordenado por nome",
+                csvPt.indexOf("Formula") < csvPt.indexOf("Cine")
+                        && csvPt.indexOf("Cine") < csvPt.indexOf("Musica"));
+        check("csv PT escape separador e aspas",
+                csvPt.contains("\"Cine; Casa \"\"Plus\"\"\""));
+        check("csv PT decimal virgula e mensal equivalente",
+                csvPt.contains("360,00;1;360,00;Anual;30,00;2027-03-15"));
+        check("csv PT status e trial",
+                csvPt.contains("Pausada;Sim") && csvPt.contains("Cancelada;Não"));
+        check("csv sem notas", !csvPt.contains("nota secreta"));
+        check("csv anti-formula", csvPt.contains("'=Formula Ficticia"));
+        String payPt = Sub.paymentsCsv(csvSubs);
+        check("csv pagamentos PT cabecalho e ordem por data",
+                payPt.contains("Assinatura;Data;Valor")
+                        && payPt.indexOf("2026-12-05")
+                                < payPt.indexOf("2027-01-10")
+                        && payPt.contains("20,00"));
+        check("csv pagamentos contagem detalhada",
+                Sub.detailedPaymentsCount(csvSubs) == 2);
+        check("csv vazio so cabecalho",
+                Sub.subscriptionsCsv(new ArrayList<>())
+                        .equals("\uFEFFNome;Valor;Dividir com;Sua parte;Ciclo;"
+                                + "Valor mensal;Próxima cobrança;Categoria;"
+                                + "Forma de pagamento;Status;Teste grátis;"
+                                + "Total já pago;Pagamentos\r\n")
+                        && Sub.detailedPaymentsCount(new ArrayList<>()) == 0);
+
+        I18n.setEnglish(true);
+        String csvEn = Sub.subscriptionsCsv(csvSubs);
+        check("csv EN cabecalho e separador",
+                csvEn.contains("Name,Price,Split people,Your share,Cycle,Monthly equivalent,"));
+        check("csv EN decimal ponto e rotulos",
+                csvEn.contains("360.00,1,360.00,Yearly,30.00,2027-03-15,Streaming")
+                        && csvEn.contains("Paused,Yes")
+                        && csvEn.contains("Music,Pix,Active,No"));
+        check("csv EN pagamentos",
+                Sub.paymentsCsv(csvSubs)
+                        .contains("Subscription,Date,Amount")
+                        && Sub.paymentsCsv(csvSubs).contains("20.00"));
+        I18n.setEnglish(false);
+
+        // ---- uso real: reajuste, resumo mensal, pausa, divisao
+        long hoje = Sub.epochDay(2027, 1, 10);
+        Sub reaj = make(301, "Cine Casa", 3000, Sub.MONTHLY,
+                2027, 1, 15, "Streaming", Sub.ACTIVE);
+        reaj.scheduledPriceCents = 3600;
+        reaj.scheduledPriceDay = Sub.epochDay(2027, 2, 1);
+        check("reajuste preco antes/depois",
+                reaj.priceOn(hoje) == 3000
+                        && reaj.priceOn(Sub.epochDay(2027, 2, 1)) == 3600);
+        check("reajuste aviso 3 dias antes",
+                reaj.scheduledPriceAlertDay(
+                        Sub.epochDay(2027, 1, 20), true)
+                        == Sub.epochDay(2027, 1, 29));
+        check("reajuste aviso atrasado sem spam",
+                reaj.scheduledPriceAlertDay(
+                        Sub.epochDay(2027, 1, 31), false) == -1);
+        check("reajuste nao aplica antes",
+                !reaj.applyScheduledPrice(hoje) && reaj.priceCents == 3000);
+        long[] prevReaj = Sub.forecast(Arrays.asList(reaj), hoje, 60);
+        check("previsao usa valor novo apos data",
+                prevReaj[0] == 3000 + 3600 && prevReaj[1] == 2);
+        check("reajuste aplica na data",
+                reaj.applyScheduledPrice(Sub.epochDay(2027, 2, 1))
+                        && reaj.priceCents == 3600
+                        && !reaj.hasScheduledPrice());
+
+        Sub div = make(302, "Musica Livre", 4001, Sub.MONTHLY,
+                2027, 1, 20, "Música", Sub.ACTIVE);
+        div.splitPeople = 2;
+        check("divisao arredonda centavo", div.shareCents() == 2001);
+        check("divisao mensal usa sua parte", div.monthlyCents() == 2001);
+        div.markPaid(hoje);
+        check("divisao historico valor cheio",
+                div.totalPaidCents == 4001
+                        && div.paymentHistory().get(0)[1] == 4001);
+        check("csv divisao colunas",
+                Sub.subscriptionsCsv(Arrays.asList(div))
+                        .contains("40,01;2;20,01;Mensal;20,01"));
+
+        Sub pausa = make(303, "Jogo Arena", 4500, Sub.MONTHLY,
+                2026, 12, 5, "Jogos", Sub.PAUSED);
+        pausa.pausedUntilDay = Sub.epochDay(2027, 1, 10);
+        check("pausa retorno devido", pausa.pauseReturnDue(hoje)
+                && !pausa.pauseReturnDue(hoje - 1));
+        pausa.reactivate(hoje);
+        check("reativar avanca cobranca futura",
+                pausa.status == Sub.ACTIVE && pausa.pausedUntilDay == -1
+                        && pausa.nextChargeDay >= hoje);
+
+        Sub hist = make(304, "Nuvem Pessoal", 1500, Sub.MONTHLY,
+                2027, 1, 5, "Nuvem e apps", Sub.ACTIVE);
+        hist.recordPayment(Sub.epochDay(2026, 11, 5), 1500);
+        hist.recordPayment(Sub.epochDay(2026, 12, 5), 1500);
+        hist.recordPayment(Sub.epochDay(2026, 12, 20), 500);
+        long[] resumo = Sub.monthlySummary(Arrays.asList(hist),
+                Sub.epochDay(2027, 1, 1));
+        check("resumo mensal totais e contagem",
+                resumo[0] == 2000 && resumo[1] == 2
+                        && resumo[2] == 1500 && resumo[3] == 1);
+        check("resumo mensal janela curta",
+                Sub.shouldShowMonthlySummary(Sub.epochDay(2027, 1, 3), -1)
+                        && !Sub.shouldShowMonthlySummary(
+                                Sub.epochDay(2027, 1, 4), -1)
+                        && !Sub.shouldShowMonthlySummary(
+                                Sub.epochDay(2027, 1, 1),
+                                Sub.monthIndexOf(Sub.epochDay(2027, 1, 1))));
+
+        Sub backupNovo = make(305, "Academia Bairro", 6000, Sub.MONTHLY,
+                2027, 2, 1, "Saúde", Sub.PAUSED);
+        backupNovo.scheduledPriceCents = 6600;
+        backupNovo.scheduledPriceDay = Sub.epochDay(2027, 3, 1);
+        backupNovo.pausedUntilDay = Sub.epochDay(2027, 2, 15);
+        backupNovo.splitPeople = 3;
+        List<Sub> roundTrip = Sub.fromJson(
+                Sub.toJson(Arrays.asList(backupNovo)));
+        check("backup preserva campos novos",
+                roundTrip != null && roundTrip.size() == 1
+                        && roundTrip.get(0).scheduledPriceCents == 6600
+                        && roundTrip.get(0).pausedUntilDay
+                                == Sub.epochDay(2027, 2, 15)
+                        && roundTrip.get(0).splitPeople == 3);
+        List<Sub> backupAntigo = Sub.fromJson(
+                "{\"app\":\"renova\",\"version\":1,\"subs\":[{"
+                + "\"id\":9,\"name\":\"Antiga\",\"priceCents\":1000,"
+                + "\"nextChargeDay\":20000}]}");
+        check("backup antigo importa sem campos novos",
+                backupAntigo != null && backupAntigo.size() == 1
+                        && backupAntigo.get(0).splitPeople == 1
+                        && !backupAntigo.get(0).hasScheduledPrice());
 
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);

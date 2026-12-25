@@ -11,7 +11,7 @@
 #   BUILD_TOOLS_VERSION (padrão: 34.0.0)
 #   ANDROID_PLATFORM    (padrão: android-34)
 #   OUT_APK             (padrão: ./Renova.apk)
-#   KEYSTORE            (padrão: ./.debug.keystore — gerada se não existir)
+#   KEYSTORE            (padrão: ./build/debug.keystore — gerada se não existir)
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

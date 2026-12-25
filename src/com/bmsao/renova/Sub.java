@@ -73,6 +73,13 @@ public class Sub {
     public boolean undoMarkPaidTrial;
     public long undoMarkPaidPaymentDay;
     public long undoMarkPaidPaymentCents;
+    // Reajuste programado: novo valor a partir de uma data (-1 = nenhum).
+    public long scheduledPriceCents = -1;
+    public long scheduledPriceDay = -1;
+    // Pausada ate uma data (-1 = sem data); nao reativa sozinha.
+    public long pausedUntilDay = -1;
+    // Divisao: com quantas pessoas o valor e dividido (1 = so voce).
+    public int splitPeople = 1;
 
     public Sub copy() {
         Sub s = new Sub();
@@ -91,6 +98,10 @@ public class Sub {
         s.undoMarkPaidTrial = undoMarkPaidTrial;
         s.undoMarkPaidPaymentDay = undoMarkPaidPaymentDay;
         s.undoMarkPaidPaymentCents = undoMarkPaidPaymentCents;
+        s.scheduledPriceCents = scheduledPriceCents;
+        s.scheduledPriceDay = scheduledPriceDay;
+        s.pausedUntilDay = pausedUntilDay;
+        s.splitPeople = splitPeople;
         return s;
     }
 
@@ -265,8 +276,124 @@ public class Sub {
         return null;
     }
 
+    // ------------------------------------------------- reajuste/pausa/divisao
+
+    public boolean hasScheduledPrice() {
+        return scheduledPriceCents >= 0 && scheduledPriceDay >= 0;
+    }
+
+    /** Valor cheio vigente numa data (considera reajuste programado). */
+    public long priceOn(long day) {
+        return hasScheduledPrice() && day >= scheduledPriceDay
+                ? scheduledPriceCents : priceCents;
+    }
+
+    /**
+     * Aplica o reajuste programado se a data chegou: o valor cadastrado
+     * vira o novo e o programado limpa. Historico nao e reescrito.
+     */
+    public boolean applyScheduledPrice(long today) {
+        if (!hasScheduledPrice() || today < scheduledPriceDay) return false;
+        priceCents = scheduledPriceCents;
+        scheduledPriceCents = -1;
+        scheduledPriceDay = -1;
+        return true;
+    }
+
+    /**
+     * Dia do aviso de reajuste (3 dias antes, as 9h) ou -1. Se esse
+     * horario passou mas o reajuste ainda nao chegou, avisa hoje (se
+     * antes das 9h) ou amanha, sem disparar depois da data.
+     */
+    public long scheduledPriceAlertDay(long today, boolean beforeNineToday) {
+        if (!hasScheduledPrice() || status != ACTIVE) return -1;
+        long daysLeft = scheduledPriceDay - today;
+        if (daysLeft <= 0) return -1;
+        long alertDay = scheduledPriceDay - 3;
+        if (alertDay > today) return alertDay;
+        if (alertDay == today) return beforeNineToday ? today : today + 1;
+        return beforeNineToday ? today
+                : (daysLeft > 1 ? today + 1 : -1);
+    }
+
+    /** Aplica reajustes vencidos de todas; retorna quantos mudaram. */
+    public static int applyScheduledPrices(List<Sub> subs, long today) {
+        int changed = 0;
+        for (Sub s : subs) if (s.applyScheduledPrice(today)) changed++;
+        return changed;
+    }
+
+    /** Pausada com data de retorno ja chegada (aguarda confirmacao). */
+    public boolean pauseReturnDue(long today) {
+        return status == PAUSED && pausedUntilDay >= 0
+                && today >= pausedUntilDay;
+    }
+
+    /**
+     * Reativa apos pausa: volta a ativa, limpa a data e avanca a
+     * proxima cobranca para o primeiro ciclo futuro (sem cobrar os
+     * ciclos do periodo pausado).
+     */
+    public void reactivate(long today) {
+        status = ACTIVE;
+        pausedUntilDay = -1;
+        int guard = 0;
+        while (nextChargeDay < today && guard++ < 10000)
+            nextChargeDay = advance(nextChargeDay, cycle, anchorDay);
+    }
+
+    /** Sua parte de um valor cheio, arredondada ao centavo. */
+    public long shareOf(long fullCents) {
+        int people = Math.max(1, splitPeople);
+        return Math.round(fullCents / (double) people);
+    }
+
+    /** Sua parte da cobranca atual. */
+    public long shareCents() {
+        return shareOf(priceCents);
+    }
+
+    /**
+     * Resumo do mes anterior para a notificacao do dia 1o:
+     * {totalMesAnterior, cobrancasMesAnterior, totalMesRetrasado,
+     * cobrancasMesRetrasado}, so lancamentos detalhados do historico
+     * (valor cheio que saiu da conta).
+     */
+    public static long[] monthlySummary(List<Sub> subs, long today) {
+        int current = monthIndex(today);
+        long[] out = new long[4];
+        for (Sub s : subs) {
+            for (long[] pay : s.paymentHistory()) {
+                int idx = monthIndex(pay[0]);
+                if (idx == current - 1) { out[0] += pay[1]; out[1]++; }
+                else if (idx == current - 2) { out[2] += pay[1]; out[3]++; }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Deve mostrar o resumo mensal hoje? Janela curta: dia 1o a 3 do
+     * mes (aparelho desligado no dia 1o ainda recebe; depois disso,
+     * nao dispara atrasado) e uma vez por mes.
+     */
+    public static boolean shouldShowMonthlySummary(long today,
+            int lastShownMonthIndex) {
+        int[] p = ymd(today);
+        return p[2] <= 3 && monthIndex(today) != lastShownMonthIndex;
+    }
+
+    /** Indice absoluto do mes (ano*12+mes-1) de uma data. */
+    public static int monthIndexOf(long day) {
+        return monthIndex(day);
+    }
+
     /** Marca a cobranca atual como paga e avanca um ciclo. */
     public void markPaid(long today) {
+        // Cobranca na/apos a data do reajuste ja sai pelo valor novo.
+        if (hasScheduledPrice()
+                && scheduledPriceDay <= Math.max(today, nextChargeDay))
+            applyScheduledPrice(Math.max(today, nextChargeDay));
         normalizePaymentBaseline();
         undoMarkPaidAvailable = true;
         undoMarkPaidNextChargeDay = nextChargeDay;
@@ -465,14 +592,20 @@ public class Sub {
 
     // ------------------------------------------------------------ valores
 
-    /** Quanto esta assinatura pesa por mes, em centavos. */
+    /**
+     * Quanto esta assinatura pesa por mes para VOCE, em centavos:
+     * sua parte (divisao) do valor mensal equivalente. Reajuste
+     * programado futuro nao entra ate a data chegar (previsao usa
+     * o valor de cada data).
+     */
     public double monthlyCents() {
+        double share = shareCents();
         switch (cycle) {
-            case WEEKLY: return priceCents * 52.0 / 12.0;
-            case QUARTERLY: return priceCents / 3.0;
-            case SEMIANNUAL: return priceCents / 6.0;
-            case YEARLY: return priceCents / 12.0;
-            default: return priceCents;
+            case WEEKLY: return share * 52.0 / 12.0;
+            case QUARTERLY: return share / 3.0;
+            case SEMIANNUAL: return share / 6.0;
+            case YEARLY: return share / 12.0;
+            default: return share;
         }
     }
 
@@ -488,7 +621,7 @@ public class Sub {
         for (Sub s : subs) {
             if (s.status != ACTIVE) continue;
             long d = s.daysUntil(today);
-            if (d <= days) t += s.priceCents;
+            if (d <= days) t += s.shareOf(s.priceOn(s.nextChargeDay));
         }
         return t;
     }
@@ -561,13 +694,13 @@ public class Sub {
             long day = s.nextChargeDay;
             int guard = 0;
             if (day < today) {
-                total += s.priceCents;
+                total += s.shareOf(s.priceOn(day));
                 count++;
                 while (day < today && guard++ < 10000)
                     day = advance(day, s.cycle, s.anchorDay);
             }
             while (day <= end && guard++ < 10000) {
-                total += s.priceCents;
+                total += s.shareOf(s.priceOn(day));
                 count++;
                 day = advance(day, s.cycle, s.anchorDay);
             }
@@ -704,7 +837,8 @@ public class Sub {
         }
         sb.append(en ? "Next charge: " : "Próxima cobrança: ")
                 .append(next.name)
-                .append(" — ").append(money(next.priceCents))
+                .append(" — ").append(money(next.shareOf(
+                        next.priceOn(next.nextChargeDay))))
                 .append(" (").append(dueLabel(next.daysUntil(today)))
                 .append(", ").append(dateLabel(next.nextChargeDay))
                 .append(")\n");
@@ -721,6 +855,141 @@ public class Sub {
             }
         }
         return sb.toString();
+    }
+
+    // ------------------------------------------------------------ relatorio CSV
+
+    /**
+     * Relatorio CSV das assinaturas (todas, com status), ordenado por
+     * nome. Separador e decimal pelo idioma (PT: ";" e virgula; EN:
+     * "," e ponto), valores como numero puro para somar na planilha,
+     * datas ISO e BOM UTF-8 para o Excel reconhecer os acentos.
+     * Notas nunca entram.
+     */
+    public static String subscriptionsCsv(List<Sub> subs) {
+        boolean en = I18n.isEnglish();
+        String sep = en ? "," : ";";
+        List<Sub> sorted = new ArrayList<>(subs);
+        Collections.sort(sorted, (a, b) -> {
+            int c = String.CASE_INSENSITIVE_ORDER.compare(
+                    a.name == null ? "" : a.name,
+                    b.name == null ? "" : b.name);
+            return c != 0 ? c : Long.compare(a.id, b.id);
+        });
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append(en
+                ? "Name,Price,Split people,Your share,Cycle,"
+                        + "Monthly equivalent,Next charge,"
+                        + "Category,Payment method,Status,Free trial,"
+                        + "Total paid,Payments"
+                : "Nome;Valor;Dividir com;Sua parte;Ciclo;"
+                        + "Valor mensal;Próxima cobrança;"
+                        + "Categoria;Forma de pagamento;Status;"
+                        + "Teste grátis;Total já pago;Pagamentos")
+                .append("\r\n");
+        for (Sub s : sorted) {
+            sb.append(csvField(s.name, sep)).append(sep)
+                    .append(csvMoney(s.priceCents, en)).append(sep)
+                    .append(Math.max(1, s.splitPeople)).append(sep)
+                    .append(csvMoney(s.shareCents(), en)).append(sep)
+                    .append(csvField(cycleLabel(s.cycle, en), sep)).append(sep)
+                    .append(csvMoney(Math.round(s.monthlyCents()), en))
+                    .append(sep)
+                    .append(isoDate(s.nextChargeDay)).append(sep)
+                    .append(csvField(I18n.categoryLabel(s.category), sep))
+                    .append(sep)
+                    .append(csvField(I18n.paymentLabel(s.payment), sep))
+                    .append(sep)
+                    .append(csvField(statusLabel(s.status, en), sep))
+                    .append(sep)
+                    .append(s.trial ? (en ? "Yes" : "Sim")
+                            : (en ? "No" : "Não")).append(sep)
+                    .append(csvMoney(s.totalPaidCents, en)).append(sep)
+                    .append(Math.max(0, s.paymentsCount))
+                    .append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Relatorio CSV dos pagamentos do historico detalhado, ordenado
+     * por data (e nome, em empate). Pagamentos antigos sem detalhe
+     * nao tem data/valor proprios e ficam de fora.
+     */
+    public static String paymentsCsv(List<Sub> subs) {
+        boolean en = I18n.isEnglish();
+        String sep = en ? "," : ";";
+        List<Object[]> rows = new ArrayList<>();
+        for (Sub s : subs)
+            for (long[] pay : s.paymentHistory())
+                rows.add(new Object[]{pay[0], s.name, pay[1]});
+        Collections.sort(rows, (a, b) -> {
+            int c = Long.compare((Long) a[0], (Long) b[0]);
+            return c != 0 ? c : String.CASE_INSENSITIVE_ORDER.compare(
+                    (String) a[1], (String) b[1]);
+        });
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append(en ? "Subscription,Date,Amount"
+                : "Assinatura;Data;Valor").append("\r\n");
+        for (Object[] row : rows) {
+            sb.append(csvField((String) row[1], sep)).append(sep)
+                    .append(isoDate((Long) row[0])).append(sep)
+                    .append(csvMoney((Long) row[2], en))
+                    .append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    /** Quantos pagamentos detalhados o relatorio de pagamentos teria. */
+    public static int detailedPaymentsCount(List<Sub> subs) {
+        int total = 0;
+        for (Sub s : subs) total += s.paymentHistory().size();
+        return total;
+    }
+
+    private static String cycleLabel(int cycle, boolean en) {
+        String[] names = en
+                ? new String[]{"Weekly", "Monthly", "Quarterly",
+                        "Semiannual", "Yearly"}
+                : CYCLE_NAMES;
+        return names[Math.max(0, Math.min(names.length - 1, cycle))];
+    }
+
+    private static String statusLabel(int status, boolean en) {
+        String[] names = en
+                ? new String[]{"Active", "Paused", "Cancelled"}
+                : STATUS_NAMES;
+        return names[Math.max(0, Math.min(names.length - 1, status))];
+    }
+
+    private static String isoDate(long day) {
+        int[] p = ymd(day);
+        return String.format(Locale.ROOT, "%04d-%02d-%02d",
+                p[0], p[1], p[2]);
+    }
+
+    /** Centavos como numero puro: 123456 -> "1234,56" (PT) / "1234.56" (EN). */
+    private static String csvMoney(long cents, boolean en) {
+        long abs = Math.abs(cents);
+        return (cents < 0 ? "-" : "") + (abs / 100)
+                + (en ? "." : ",") + (abs % 100 < 10 ? "0" : "")
+                + (abs % 100);
+    }
+
+    /**
+     * Campo de texto CSV: aspas quando contem separador, aspas ou
+     * quebra de linha (aspas internas dobradas). Texto comecando com
+     * =, +, - ou @ ganha apostrofo na frente para a planilha nao
+     * interpretar como formula.
+     */
+    private static String csvField(String value, String sep) {
+        String v = value == null ? "" : value;
+        if (!v.isEmpty() && "=+-@\t\r".indexOf(v.charAt(0)) >= 0)
+            v = "'" + v;
+        if (v.contains(sep) || v.contains("\"")
+                || v.contains("\n") || v.contains("\r"))
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        return v;
     }
 
     /** 0 sem orcamento, 1 dentro, 2 perto do limite, 3 acima. */
@@ -850,7 +1119,8 @@ public class Sub {
     public static String[] widgetRow(Sub sub, long today) {
         long d = sub.daysUntil(today);
         return new String[]{
-                sub.name + " · " + money(sub.priceCents),
+                sub.name + " · " + money(sub.shareOf(
+                        sub.priceOn(sub.nextChargeDay))),
                 (sub.trial ? I18n.t("Teste acaba ", "Trial ends ")
                         : I18n.t("Cobrança ", "Charge "))
                         + dueWhen(d) + " · " + dateLabel(sub.nextChargeDay)};
@@ -865,13 +1135,59 @@ public class Sub {
                     "Tap to add your first one"), "Renova"};
         }
         long d = next.daysUntil(today);
-        String title = next.name + " · " + money(next.priceCents);
+        String title = next.name + " · " + money(next.shareOf(
+                next.priceOn(next.nextChargeDay)));
         String detail = (next.trial ? I18n.t("Teste acaba ", "Trial ends ")
                 : I18n.t("Cobrança ", "Charge "))
                 + dueWhen(d) + " · " + dateLabel(next.nextChargeDay);
         String footer = I18n.t("Total por mês: ", "Total per month: ")
                 + moneyRounded(totalMonthlyCents(subs, ACTIVE));
         return new String[]{title, detail, footer};
+    }
+
+    /** Data curta sem ano: "24 de dez" / "Dec 24". */
+    public static String dateShort(long day) {
+        int[] p = ymd(day);
+        if (I18n.isEnglish())
+            return I18n.monthShort(p[1]) + " " + p[2];
+        return p[2] + " " + I18n.monthShort(p[1]);
+    }
+
+    /**
+     * Textos do widget compacto (2x2): {nome, valor, detalhe, rodape}.
+     * Curtos de proposito: nome sozinho numa linha, valor em linha
+     * propria, data sem ano e total sem truncar.
+     */
+    public static String[] widgetCompactLines(List<Sub> subs, long today) {
+        Sub next = nextDue(subs, today);
+        if (next == null) {
+            return new String[]{
+                    I18n.t("Sem assinaturas", "Nothing yet"), "",
+                    I18n.t("Toque para cadastrar", "Tap to add one"),
+                    "Renova"};
+        }
+        long d = next.daysUntil(today);
+        String detail;
+        if (d < 0) {
+            detail = capitalize(dueWhen(d));
+        } else if (next.trial) {
+            detail = I18n.t("Teste: ", "Trial: ")
+                    + dueWhen(d) + " · " + dateShort(next.nextChargeDay);
+        } else {
+            detail = capitalize(dueWhen(d))
+                    + " · " + dateShort(next.nextChargeDay);
+        }
+        String footer = "Total "
+                + moneyRounded(totalMonthlyCents(subs, ACTIVE))
+                + I18n.t("/mês", "/mo");
+        return new String[]{next.name,
+                money(next.shareOf(next.priceOn(next.nextChargeDay))),
+                detail, footer};
+    }
+
+    private static String capitalize(String s) {
+        if (s == null || s.isEmpty()) return s;
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     // ------------------------------------------------------------ JSON (backup)
@@ -915,6 +1231,10 @@ public class Sub {
                     s.undoMarkPaidPaymentDay, false);
             num(sb, "undoMarkPaidPaymentCents",
                     s.undoMarkPaidPaymentCents, false);
+            num(sb, "scheduledPriceCents", s.scheduledPriceCents, false);
+            num(sb, "scheduledPriceDay", s.scheduledPriceDay, false);
+            num(sb, "pausedUntilDay", s.pausedUntilDay, false);
+            num(sb, "splitPeople", s.splitPeople, false);
             sb.append('}');
         }
         sb.append("]}");
@@ -1020,6 +1340,14 @@ public class Sub {
                     s.undoMarkPaidPaymentDay = p.number(); break;
                 case "undoMarkPaidPaymentCents":
                     s.undoMarkPaidPaymentCents = p.number(); break;
+                case "scheduledPriceCents":
+                    s.scheduledPriceCents = p.number(); break;
+                case "scheduledPriceDay":
+                    s.scheduledPriceDay = p.number(); break;
+                case "pausedUntilDay":
+                    s.pausedUntilDay = p.number(); break;
+                case "splitPeople":
+                    s.splitPeople = (int) p.number(); break;
                 default: p.skipValue(); break;
             }
             if (p.tryConsume('}')) break;
@@ -1034,6 +1362,13 @@ public class Sub {
         if (s.paymentsCount < 0) s.paymentsCount = 0;
         if (s.totalPaidCents < 0) s.totalPaidCents = 0;
         if (s.undoMarkPaidPaymentCents < 0) s.clearUndoMarkPaid();
+        if (s.scheduledPriceCents < 0 || s.scheduledPriceDay < 0) {
+            s.scheduledPriceCents = -1;
+            s.scheduledPriceDay = -1;
+        }
+        if (s.splitPeople < 1) s.splitPeople = 1;
+        if (s.splitPeople > 100) s.splitPeople = 100;
+        if (s.status != PAUSED) s.pausedUntilDay = -1;
         s.normalizePaymentBaseline();
         if (s.name == null) s.name = "";
         if (s.category == null) s.category = "Outros";
