@@ -3,4 +3,10 @@
     <string name="app_name">Renova</string>
     <string name="widget_description">Next three charges and monthly total for your subscriptions</string>
     <string name="bank_listener_label">Renova — detect charges</string>
+    <string name="shortcut_new">New subscription</string>
+    <string name="shortcut_new_long">Add a new subscription</string>
+    <string name="shortcut_summary">Summary</string>
+    <string name="shortcut_summary_long">See your spending summary</string>
+    <string name="shortcut_next">Next charge</string>
+    <string name="shortcut_next_long">See the next charge</string>
 </resources>

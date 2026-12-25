@@ -4,6 +4,21 @@ Todas as mudanças relevantes do Renova, da mais recente para a mais antiga.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.17.1] — 2026-12-24
+
+### Adicionado
+
+- Atalhos ao segurar o ícone do Renova na tela inicial:
+  "Nova assinatura", "Resumo" e "Próxima cobrança", direto para
+  a tela certa, respeitando o bloqueio por biometria.
+- Alerta de fim de teste grátis: 2 dias antes de o teste acabar,
+  às 9h, o Renova avisa quanto passará a cobrar e quando, para
+  dar tempo de cancelar antes da primeira cobrança.
+- Aviso de possível duplicada ao cadastrar: se o nome for
+  parecido com uma assinatura que você já tem, o app pergunta
+  antes de salvar. É só um aviso — quem paga duas da mesma
+  confirma em "Cadastrar mesmo assim" e fica com as duas.
+
 ## [1.17.0] — 2026-12-24
 
 ### Adicionado

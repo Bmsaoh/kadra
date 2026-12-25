@@ -472,6 +472,74 @@ public class SubTest {
         check("categoria ignora pausada",
                 Math.abs(byCategory.get("Streaming") - 3000) < 0.01);
 
+        // ---------- duplicada: so aviso, limiar conservador ----------
+        check("duplicada igual", Sub.similarNames("Cine Casa", "Cine Casa"));
+        check("duplicada acento e caixa",
+                Sub.similarNames("Música Livre", "musica livre"));
+        check("duplicada espacos e pontuacao",
+                Sub.similarNames("Cine  Casa!", "cine casa"));
+        check("duplicada contem palavra inteira",
+                Sub.similarNames("Cine", "Cine Casa"));
+        check("duplicada contem no fim",
+                Sub.similarNames("Casa", "Cine Casa"));
+        check("nome curto nao avisa", !Sub.similarNames("TV", "TV Box"));
+        check("nomes diferentes nao avisam",
+                !Sub.similarNames("Cine Casa", "Jogo Arena"));
+        check("prefixo sem palavra inteira nao avisa",
+                !Sub.similarNames("Cine", "Cinema Total"));
+        check("erro de digitacao em nome longo avisa",
+                Sub.similarNames("Musica Livre", "Musica Livri"));
+        check("vazio nao avisa", !Sub.similarNames("", "Cine Casa"));
+        Sub dupActive = make(90, "Cine Casa", 3000, Sub.MONTHLY,
+                2027, 4, 10, "Streaming", Sub.ACTIVE);
+        Sub dupPaused = make(91, "Jogo Arena", 5000, Sub.MONTHLY,
+                2027, 4, 12, "Jogos", Sub.PAUSED);
+        Sub dupCancelled = make(92, "Revista Digital", 1500, Sub.MONTHLY,
+                2027, 4, 15, "Outros", Sub.CANCELLED);
+        List<Sub> dupList = new ArrayList<>(
+                Arrays.asList(dupActive, dupPaused, dupCancelled));
+        check("findSimilar acha ativa",
+                Sub.findSimilar(dupList, "cine casa") == dupActive);
+        check("findSimilar acha pausada",
+                Sub.findSimilar(dupList, "Jogo Arena") == dupPaused);
+        check("findSimilar ignora cancelada",
+                Sub.findSimilar(dupList, "Revista Digital") == null);
+        check("findSimilar sem parecida",
+                Sub.findSimilar(dupList, "Academia Bairro") == null);
+
+        // ---------- alerta de fim de teste gratis ----------
+        long trialToday = Sub.epochDay(2027, 5, 10);
+        Sub trialSub = make(93, "Curso Idiomas", 4990, Sub.MONTHLY,
+                2027, 5, 17, "Educação", Sub.ACTIVE);
+        trialSub.trial = true;
+        eq("trial avisa 2 dias antes",
+                trialSub.trialAlertDay(trialToday, true),
+                Sub.epochDay(2027, 5, 15));
+        trialSub.nextChargeDay = trialToday + 2;
+        eq("trial acaba em 2 dias, antes das 9h avisa hoje",
+                trialSub.trialAlertDay(trialToday, true), trialToday);
+        eq("trial acaba em 2 dias, depois das 9h avisa amanha",
+                trialSub.trialAlertDay(trialToday, false), trialToday + 1);
+        trialSub.nextChargeDay = trialToday + 1;
+        eq("trial acaba amanha, antes das 9h avisa hoje",
+                trialSub.trialAlertDay(trialToday, true), trialToday);
+        eq("trial acaba amanha, depois das 9h nao dispara atrasado",
+                trialSub.trialAlertDay(trialToday, false), -1L);
+        trialSub.nextChargeDay = trialToday;
+        eq("trial acaba hoje nao alerta",
+                trialSub.trialAlertDay(trialToday, true), -1L);
+        trialSub.nextChargeDay = trialToday + 5;
+        trialSub.trial = false;
+        eq("sem trial nao alerta",
+                trialSub.trialAlertDay(trialToday, true), -1L);
+        trialSub.trial = true;
+        trialSub.status = Sub.PAUSED;
+        eq("trial pausada nao alerta",
+                trialSub.trialAlertDay(trialToday, true), -1L);
+        trialSub.status = Sub.CANCELLED;
+        eq("trial cancelada nao alerta",
+                trialSub.trialAlertDay(trialToday, true), -1L);
+
         System.out.println(passed + " testes passaram, " + failed + " falharam");
         if (failed > 0) System.exit(1);
     }

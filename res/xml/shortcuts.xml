@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atalhos ao segurar o icone no launcher (API 25+). Cada um abre a
+     MainActivity com a extra shortcut_action; sem permissao nova. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_subscription"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="com.bmsao.renova.action.SHORTCUT"
+            android:targetPackage="com.bmsao.renova"
+            android:targetClass="com.bmsao.renova.MainActivity">
+            <extra android:name="shortcut_action" android:value="new" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="summary"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_summary"
+        android:shortcutShortLabel="@string/shortcut_summary"
+        android:shortcutLongLabel="@string/shortcut_summary_long">
+        <intent
+            android:action="com.bmsao.renova.action.SHORTCUT"
+            android:targetPackage="com.bmsao.renova"
+            android:targetClass="com.bmsao.renova.MainActivity">
+            <extra android:name="shortcut_action" android:value="summary" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="next_charge"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_next"
+        android:shortcutShortLabel="@string/shortcut_next"
+        android:shortcutLongLabel="@string/shortcut_next_long">
+        <intent
+            android:action="com.bmsao.renova.action.SHORTCUT"
+            android:targetPackage="com.bmsao.renova"
+            android:targetClass="com.bmsao.renova.MainActivity">
+            <extra android:name="shortcut_action" android:value="next" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

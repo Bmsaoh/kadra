@@ -29,6 +29,11 @@ public class ReminderReceiver extends BroadcastReceiver {
             markPaid(ctx, subId, chargeDay);
             return;
         }
+        if (Reminders.ACTION_TRIAL.equals(action)) {
+            showTrial(ctx, subId, chargeDay,
+                    intent.getBooleanExtra("debug_simulate", false));
+            return;
+        }
         if (Reminders.ACTION_SNOOZE_3H.equals(action)
                 || Reminders.ACTION_SNOOZE_TOMORROW.equals(action)) {
             snooze(ctx, subId, chargeDay,
@@ -102,6 +107,69 @@ public class ReminderReceiver extends BroadcastReceiver {
                 pending.finish();
             }
         }).start();
+    }
+
+/**
+     * Alerta de fim de teste gratis (2 dias antes, as 9h). So mostra se
+     * a assinatura continua ativa, em teste e com a mesma data de fim;
+     * tocar abre os detalhes. Sem botoes de adiar: e um aviso unico.
+     */
+    private void showTrial(Context ctx, long subId, long chargeDay,
+                           boolean simulate) {
+        Store.applyLanguage(ctx);
+        List<Sub> subs = new Store(ctx).load();
+        Sub found = find(subs, subId);
+        if (found == null || found.status != Sub.ACTIVE || !found.trial)
+            return;
+        if (chargeDay >= 0 && found.nextChargeDay != chargeDay) return;
+        long days = found.daysUntil(Sub.today());
+        if (days < 0 || days > 2) return;
+
+        String title;
+        if (days == 2) {
+            title = I18n.t("Seu teste grátis de ", "Your free trial of ")
+                    + found.name
+                    + I18n.t(" acaba em 2 dias", " ends in 2 days");
+        } else if (days == 1) {
+            title = I18n.t("Seu teste grátis de ", "Your free trial of ")
+                    + found.name
+                    + I18n.t(" acaba amanhã", " ends tomorrow");
+        } else {
+            title = I18n.t("Seu teste grátis de ", "Your free trial of ")
+                    + found.name
+                    + I18n.t(" acaba hoje", " ends today");
+        }
+        String body = I18n.t("Depois disso, passa a cobrar ",
+                        "After that, it starts charging ")
+                + Sub.money(found.priceCents)
+                + I18n.t(" em ", " on ")
+                + Sub.dateLabel(found.nextChargeDay)
+                + I18n.t(". Cancele antes se não quiser continuar.",
+                        ". Cancel before then if you don't want to continue.");
+
+        Reminders.ensureChannel(ctx);
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.putExtra(Reminders.EXTRA_OPEN_SUB_ID, subId);
+        PendingIntent pi = PendingIntent.getActivity(ctx,
+                220000 + (int) (subId % 100000), open,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification n = new Notification.Builder(ctx, Reminders.CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        NotificationManager nm =
+                (NotificationManager) ctx.getSystemService(
+                        Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(Reminders.trialNotificationId(subId), n);
+        if (!simulate) Reminders.markTrialNotified(ctx, found);
     }
 
     private void show(Context ctx, long subId, long chargeDay) {

@@ -181,6 +181,90 @@ public class Sub {
         return nextChargeDay - reminderDays;
     }
 
+    /**
+     * Dia (epoch day) do alerta de fim de teste gratis, as 9h, ou -1
+     * quando nao ha alerta. Regra: avisa 2 dias antes do fim; se esse
+     * horario ja passou mas ainda falta pelo menos 1 dia inteiro depois
+     * de hoje, avisa no proximo dia as 9h; se o teste acaba amanha e
+     * as 9h de hoje ja passaram, nao dispara atrasado (sem spam).
+     * So assinatura ativa, em teste, com fim no futuro.
+     */
+    public long trialAlertDay(long today, boolean beforeNineToday) {
+        if (!trial || status != ACTIVE) return -1;
+        long daysLeft = nextChargeDay - today;
+        if (daysLeft <= 0) return -1;
+        long alertDay = nextChargeDay - 2;
+        if (alertDay > today) return alertDay;
+        if (alertDay == today) return beforeNineToday ? today : today + 1;
+        // alertDay < today: teste acaba amanha.
+        return beforeNineToday ? today : -1;
+    }
+
+    /** Nome normalizado p/ comparar: sem acento, minusculo, espacos simples. */
+    public static String normalizeName(String name) {
+        if (name == null) return "";
+        String n = java.text.Normalizer.normalize(name,
+                java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", " ")
+                .trim();
+        return n;
+    }
+
+    /**
+     * Nomes parecidos o bastante para avisar de possivel duplicada
+     * (so aviso, nunca bloqueio). Conservador: iguais apos normalizar;
+     * um e o comeco do outro como palavra inteira com pelo menos 4
+     * letras ("Cine" x "Cine Casa" avisa; "TV" x "TV Box" nao); ou
+     * distancia de edicao pequena em nomes longos (erro de digitacao).
+     */
+    public static boolean similarNames(String a, String b) {
+        String x = normalizeName(a);
+        String y = normalizeName(b);
+        if (x.isEmpty() || y.isEmpty()) return false;
+        if (x.equals(y)) return true;
+        String shorter = x.length() <= y.length() ? x : y;
+        String longer = x.length() <= y.length() ? y : x;
+        if (shorter.length() >= 4
+                && (longer.startsWith(shorter + " ")
+                        || longer.endsWith(" " + shorter)
+                        || longer.contains(" " + shorter + " ")))
+            return true;
+        int maxDist = shorter.length() >= 12 ? 2
+                : shorter.length() >= 6 ? 1 : 0;
+        return maxDist > 0 && editDistance(x, y) <= maxDist;
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int[] cur = new int[b.length() + 1];
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1),
+                        prev[j - 1] + cost);
+            }
+            prev = cur;
+        }
+        return prev[b.length()];
+    }
+
+    /**
+     * Assinatura existente (ativa ou pausada; cancelada nao conta) com
+     * nome parecido com o informado, ou null. Usado so para avisar ao
+     * cadastrar uma nova; cadastrar mesmo assim continua permitido.
+     */
+    public static Sub findSimilar(List<Sub> subs, String name) {
+        for (Sub s : subs) {
+            if (s.status == CANCELLED) continue;
+            if (similarNames(s.name, name)) return s;
+        }
+        return null;
+    }
+
     /** Marca a cobranca atual como paga e avanca um ciclo. */
     public void markPaid(long today) {
         normalizePaymentBaseline();

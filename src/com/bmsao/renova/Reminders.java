@@ -31,8 +31,11 @@ public class Reminders {
             "com.bmsao.renova.action.SNOOZE_3H";
     public static final String ACTION_SNOOZE_TOMORROW =
             "com.bmsao.renova.action.SNOOZE_TOMORROW";
+    public static final String ACTION_TRIAL =
+            "com.bmsao.renova.action.TRIAL_ENDING";
     private static final int REQUEST_BASE = 7000;
     private static final int SNOOZE_BASE = 7100;
+    private static final int TRIAL_BASE = 7200;
 
     public static void ensureChannel(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
@@ -58,6 +61,28 @@ public class Reminders {
 
     static int notificationId(long subId) {
         return 9000 + (int) (subId % 100000);
+    }
+
+    static int trialNotificationId(long subId) {
+        return 210000 + (int) (subId % 100000);
+    }
+
+    private static PendingIntent trialIntent(Context ctx, long subId,
+                                             long chargeDay, int flags) {
+        Intent intent = new Intent(ctx, ReminderReceiver.class);
+        intent.setAction(ACTION_TRIAL);
+        intent.setData(Uri.parse("renova://trial/" + subId + "/" + chargeDay));
+        intent.putExtra(EXTRA_SUB_ID, subId);
+        intent.putExtra(EXTRA_CHARGE_DAY, chargeDay);
+        return PendingIntent.getBroadcast(ctx,
+                TRIAL_BASE + (int) (subId % 100000), intent,
+                flags | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Antes das 9h locais de hoje? (horario dos avisos) */
+    static boolean beforeNineToday() {
+        Calendar c = Calendar.getInstance();
+        return c.get(Calendar.HOUR_OF_DAY) < 9;
     }
 
     /** Acao da notificacao, amarrada a cobranca exibida. */
@@ -121,6 +146,20 @@ public class Reminders {
         for (Sub s : subs) {
             PendingIntent pi = pendingIntent(ctx, s.id, PendingIntent.FLAG_UPDATE_CURRENT);
             am.cancel(pi);
+            // Alerta de fim de teste gratis: cancela sempre e reagenda
+            // so se continua ativa, em teste e ainda nao avisada desta
+            // cobranca. Editar/pausar/cancelar/pagar limpa o alarme.
+            PendingIntent trialPi = trialIntent(ctx, s.id, s.nextChargeDay,
+                    PendingIntent.FLAG_UPDATE_CURRENT);
+            am.cancel(trialPi);
+            long trialDay = s.trialAlertDay(Sub.today(), beforeNineToday());
+            if (trialDay >= 0 && !trialAlreadyNotified(ctx, s)) {
+                long trialWhen = triggerMillis(trialDay);
+                if (trialWhen > now) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                            trialWhen, trialPi);
+                }
+            }
             if (s.status != Sub.ACTIVE) continue;
             long when = triggerMillis(s.reminderDay());
             // Lembrete ja passou mas a cobranca ainda nao (ex.: celular
@@ -142,6 +181,18 @@ public class Reminders {
     static boolean alreadyNotified(Context ctx, Sub s) {
         return ctx.getSharedPreferences("renova_reminded", Context.MODE_PRIVATE)
                 .getBoolean(notifiedKey(s), false);
+    }
+
+    static boolean trialAlreadyNotified(Context ctx, Sub s) {
+        return ctx.getSharedPreferences("renova_trial_notified",
+                Context.MODE_PRIVATE)
+                .getBoolean(notifiedKey(s), false);
+    }
+
+    static void markTrialNotified(Context ctx, Sub s) {
+        ctx.getSharedPreferences("renova_trial_notified",
+                Context.MODE_PRIVATE)
+                .edit().putBoolean(notifiedKey(s), true).apply();
     }
 
     static void markNotified(Context ctx, Sub s) {

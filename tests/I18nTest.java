@@ -141,6 +141,19 @@ public class I18nTest {
                 Detect.parseStatement(csv), Sub.epochDay(2027, 3, 15));
         check("csv EN detecta recorrente", sugg.size() == 1);
 
+        I18n.setEnglish(true);
+        check("duplicada titulo EN",
+                I18n.tr("Parece duplicada").equals("Looks like a duplicate"));
+        check("duplicada corpo EN",
+                I18n.tr("Você já tem \u201cCine Casa\u201d cadastrada, "
+                        + "R$ 30.00/mês. Quer cadastrar outra mesmo assim?")
+                        .equals("You already have \u201cCine Casa\u201d saved, "
+                                + "R$ 30.00/month. Add another one anyway?"));
+        check("atalho sem cobranca EN",
+                I18n.tr("Nenhuma cobrança próxima por aqui. "
+                        + "Cadastre uma assinatura para começar.")
+                        .startsWith("No upcoming charges"));
+
         I18n.setEnglish(false);
         System.out.println("I18nTest: " + passed + " passaram, "
                 + failed + " falharam");

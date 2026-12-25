@@ -267,6 +267,12 @@ public final class I18n {
         put("Do sistema", "System");
         put("Download cancelado.", "Download canceled.");
         put("Duplicar", "Duplicate");
+        put("Parece duplicada", "Looks like a duplicate");
+        put("Cadastrar mesmo assim", "Add it anyway");
+        pat("Você já tem \u201c{0}\u201d cadastrada, {1}. Quer cadastrar outra mesmo assim?",
+                "You already have \u201c{0}\u201d saved, {1}. Add another one anyway?");
+        put("Nenhuma cobrança próxima por aqui. Cadastre uma assinatura para começar.",
+                "No upcoming charges here. Add a subscription to get started.");
         put("Dá para mudar depois nas configurações do Android.", "You can change this later in the Android settings.");
         put("Débito automático", "Auto debit");
         put("Dê um nome para a assinatura.", "Give the subscription a name.");

@@ -202,14 +202,44 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Widget/notificacao: abre direto os detalhes da cobranca tocada. */
-    private void handleOpenIntent(Intent intent) {
-        if (intent == null) return;
+    /**
+     * Widget/notificacao: abre direto os detalhes da cobranca tocada.
+     * Atalho do launcher (segurar o icone): nova assinatura, resumo ou
+     * proxima cobranca. So roda depois do desbloqueio (afterUnlock /
+     * onNewIntent desbloqueado), como widget e notificacao.
+     * Retorna true quando um atalho foi tratado.
+     */
+    private boolean handleOpenIntent(Intent intent) {
+        if (intent == null) return false;
+        String shortcut = intent.getStringExtra("shortcut_action");
+        if (shortcut != null) {
+            intent.removeExtra("shortcut_action");
+            if ("new".equals(shortcut)) {
+                tab = 0;
+                settingsPage = -1;
+                showMain();
+                showForm(null, null, null);
+            } else if ("summary".equals(shortcut)) {
+                tab = 1;
+                settingsPage = -1;
+                showMain();
+            } else if ("next".equals(shortcut)) {
+                tab = 0;
+                settingsPage = -1;
+                showMain();
+                Sub next = Sub.nextDue(subs, Sub.today());
+                if (next != null) showDetail(next);
+                else toast("Nenhuma cobrança próxima por aqui. "
+                        + "Cadastre uma assinatura para começar.");
+            }
+            return true;
+        }
         long subId = intent.getLongExtra(Reminders.EXTRA_OPEN_SUB_ID, -1);
-        if (subId < 0) return;
+        if (subId < 0) return false;
         intent.removeExtra(Reminders.EXTRA_OPEN_SUB_ID);
         Sub target = byId(subId);
         if (target != null) showDetail(target);
+        return false;
     }
 
 
@@ -257,10 +287,12 @@ public class MainActivity extends Activity {
     /** Depois do desbloqueio (ou direto, sem bloqueio): tela inicial. */
     private void afterUnlock() {
         showMain();
-        handleOpenIntent(getIntent());
+        boolean shortcutHandled = handleOpenIntent(getIntent());
         if (!postUnlockDone) {
             postUnlockDone = true;
-            maybeAskTour();
+            // Atalho ja levou a pessoa a uma tela: nao interromper com
+            // o convite do tour nesta abertura.
+            if (!shortcutHandled) maybeAskTour();
             maybeCheckUpdate();
         }
     }
@@ -1977,6 +2009,65 @@ public class MainActivity extends Activity {
             draft.reminderDays =
                     reminderValues[reminderSpinner.getSelectedItemPosition()];
             draft.notes = notesInput.getText().toString().trim();
+            // Cadastro novo com nome parecido: so avisa, nunca bloqueia.
+            // Quem paga duas da mesma confirma e cadastra mesmo assim.
+            if (existing == null) {
+                Sub similar = Sub.findSimilar(subs, name);
+                if (similar != null) {
+                    confirmDuplicate(similar, () -> finishSaveForm(
+                            draft, existing, name));
+                    return;
+                }
+            }
+            finishSaveForm(draft, existing, name);
+        });
+        footerRow.addView(save, weight(1));
+        footer.addView(footerRow);
+        root.addView(footer);
+
+        setContentView(root);
+        root.setAlpha(0f);
+        root.setTranslationX(dp(36));
+        root.animate().alpha(1f).translationX(0f).setDuration(320)
+                .setInterpolator(EASE_OUT).start();
+        if (scrollToIcons) {
+            scrollToIcons = false;
+            scroll.post(() -> scroll.scrollTo(0,
+                    Math.max(0, iconBox.getTop() - dp(48))));
+        }
+    }
+
+    /** Aviso de possivel duplicada: cadastrar mesmo assim ou voltar. */
+    private void confirmDuplicate(Sub similar, Runnable onConfirm) {
+        LinearLayout shell = dialogShell();
+        shell.addView(text("Parece duplicada", 20, TEXT, true));
+        gap(shell, 8);
+        shell.addView(text("Você já tem \u201c" + similar.name
+                + "\u201d cadastrada, "
+                + Sub.money(similar.priceCents)
+                + Sub.CYCLE_SUFFIX[similar.cycle]
+                + ". Quer cadastrar outra mesmo assim?",
+                15, MUTED, false));
+        gap(shell, 18);
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button confirm = button("Cadastrar mesmo assim", ACCENT, Color.WHITE);
+        confirm.setLayoutParams(matchWrap());
+        confirm.setOnClickListener(v -> {
+            dismissAnimated(holder[0]);
+            onConfirm.run();
+        });
+        shell.addView(confirm);
+        gap(shell, 10);
+        Button back = button("Voltar", SURFACE2, TEXT);
+        back.setLayoutParams(matchWrap());
+        back.setOnClickListener(v -> dismissAnimated(holder[0]));
+        shell.addView(back);
+        holder[0] = styledDialog(scrollableDialogContent(shell));
+        holder[0].show();
+    }
+
+    /** Grava o formulario (novo ou edicao) e volta para a lista. */
+    private void finishSaveForm(Sub draft, Sub existing, String name) {
             if (existing == null) {
                 draft.id = store.nextId();
                 subs.add(draft);
@@ -1996,21 +2087,6 @@ public class MainActivity extends Activity {
             haptic(getWindow().getDecorView());
             toast(name + " salva.");
             showMain();
-        });
-        footerRow.addView(save, weight(1));
-        footer.addView(footerRow);
-        root.addView(footer);
-
-        setContentView(root);
-        root.setAlpha(0f);
-        root.setTranslationX(dp(36));
-        root.animate().alpha(1f).translationX(0f).setDuration(320)
-                .setInterpolator(EASE_OUT).start();
-        if (scrollToIcons) {
-            scrollToIcons = false;
-            scroll.post(() -> scroll.scrollTo(0,
-                    Math.max(0, iconBox.getTop() - dp(48))));
-        }
     }
 
     private int indexOf(String[] items, String value) {
@@ -2871,7 +2947,7 @@ public class MainActivity extends Activity {
         content.addView(settingsEntry(8, "Atualizações",
                 "Verificar novas versões"));
         content.addView(settingsEntry(9, "Sobre",
-                "Renova v1.17.0 · Bmsao"));
+                "Renova v1.17.1 · Bmsao"));
     }
 
     private LinearLayout settingsEntry(int page, String title,
@@ -3969,7 +4045,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout aboutCard() {
         LinearLayout card = card();
-        card.addView(text("Renova v1.17.0", 18, TEXT, true));
+        card.addView(text("Renova v1.17.1", 18, TEXT, true));
         gap(card, 6);
         card.addView(text("Gerenciamento de assinaturas sem internet, "
                 + "sem conta e sem servidor. Seus dados ficam no "
